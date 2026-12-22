@@ -2,6 +2,9 @@ import { createRoot } from "react-dom/client";
 import { Meteor } from "meteor/meteor";
 import { App } from "./templates/App.js";
 import { InstallAppPrompt } from "./templates/InstallAppPrompt.js";
+import { PatientBackups } from './patient-backup/PatientBackups.js';
+import { PatientSavingDialog } from './patient-backup/PatientSavingDialog.js';
+import { SoftwareAccessBoundary } from './templates/SoftwareAccess.js';
 import "admin-lte/dist/css/adminlte.min.css";
 import "./templates/styles.css";
 
@@ -26,7 +29,7 @@ Meteor.startup(() => {
     globalThis.__hlcSchedulerReactRoot ||
     (globalThis.__hlcSchedulerReactRoot = createRoot(container));
 
-  root.render(<App />);
+  root.render(<SoftwareAccessBoundary><App /><PatientBackups /><PatientSavingDialog /></SoftwareAccessBoundary>);
   const installPromptRoot =
     globalThis.__hlcSchedulerInstallPromptRoot ||
     (globalThis.__hlcSchedulerInstallPromptRoot = (() => {

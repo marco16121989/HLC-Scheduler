@@ -51,7 +51,7 @@ export const InstallAppPrompt = () => {
   return <div className="install-app-backdrop" role="presentation">
     <section className="install-app-dialog" role="dialog" aria-modal="true" aria-labelledby="install-app-title" aria-describedby="install-app-description">
       <button className="install-app-close" type="button" aria-label="Non ora" onClick={() => setOpen(false)}>&times;</button>
-      <img className="install-app-icon" src="/images/hlc-app-icon.png" alt="" />
+      <img className="install-app-icon" src="/images/hlc-app-icon-2.0-lightgray.png" alt="" />
       <h2 id="install-app-title">Installa HLC Scheduler</h2>
       {appleMobile ? (
         <p id="install-app-description">Per usarlo come app, tocca <strong>Condividi</strong> nel browser e poi <strong>“Aggiungi a Home”</strong>.</p>

@@ -79,7 +79,7 @@ export const AdminDashboard = ({ accessLogs = [], users = [] }) => {
   const [casModalOpen, setCasModalOpen] = useState(false);
   const [countsKind, setCountsKind] = useState(null);
   const [countsSortOrder, setCountsSortOrder] = useState("name-asc");
-  const countsLabel = { patients: "Pazienti", users: "Utenti", doctors: "Medici" }[countsKind];
+  const countsLabel = { patients: "Pazienti nel database", users: "Utenti", doctors: "Medici" }[countsKind];
   const [entityCounts, setEntityCounts] = useState(null);
   const [entityCountsError, setEntityCountsError] = useState("");
   const [totals, setTotals] = useState(null);
@@ -170,7 +170,7 @@ export const AdminDashboard = ({ accessLogs = [], users = [] }) => {
       {totalsError && <p className="alert alert-danger" role="alert">{totalsError}</p>}
         <div className="admin-stat-grid" aria-busy={!totals && !totalsError}>
           {[
-            ["patients", "Pazienti caricati", "blue"],
+            ["patients", "Pazienti nel database", "blue"],
             ["users", "Utenti caricati", "violet"],
             ["doctors", "Medici caricati", "green"],
             ["cas", "CAS caricati", "orange"],

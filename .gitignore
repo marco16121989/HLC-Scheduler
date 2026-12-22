@@ -1,4 +1,5 @@
 node_modules/
+.patient-backups/
 
 # Meteor Modern-Tools build context directories
 _build

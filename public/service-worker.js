@@ -3,8 +3,8 @@ self.addEventListener("push", (event) => {
   try { data = event.data ? event.data.json() : {}; } catch { data = { body: event.data?.text() || "Nuova notifica" }; }
   const showNotification = self.registration.showNotification(data.title || "HLC Scheduler", {
       body: data.body || "Hai ricevuto una nuova notifica.",
-      icon: "/images/hlc-app-icon.png",
-      badge: "/images/hlc-app-icon.png",
+      icon: "/images/hlc-app-icon-2.0-lightgray.png",
+      badge: "/images/hlc-app-icon-2.0-lightgray.png",
       tag: data.notificationId || undefined,
       data: { url: data.url || "/" },
     });

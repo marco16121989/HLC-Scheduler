@@ -104,6 +104,10 @@ test('interfaccia: solo autore può modificare/eliminare, annullamento ed errori
   const render = () => { cursor = 0; return exports.PatientNote(props); };
   const all = element => !element || typeof element !== 'object' ? [] : [element, ...[].concat(element.props?.children || []).flat(Infinity).flatMap(all)];
   const button = (tree, label) => all(tree).find(e => e.type === 'button' && e.props.children === label);
+  props.note.pendingSync = true;
+  assert.ok(all(render()).find(e => e.props?.role === 'status' && e.props.children === 'In attesa di sincronizzazione'));
+  delete props.note.pendingSync;
+  assert.equal(all(render()).find(e => e.props?.role === 'status'), undefined);
   assert.ok(button(render(), 'Elimina'));
   props.currentUserId = 'other'; assert.equal(button(render(), 'Modifica'), undefined); assert.equal(button(render(), 'Elimina'), undefined);
   props.currentUserId = 'author'; button(render(), 'Modifica').props.onClick();

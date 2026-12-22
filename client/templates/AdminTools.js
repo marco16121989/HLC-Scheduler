@@ -3,7 +3,12 @@ import { Meteor } from "meteor/meteor";
 import { Accounts } from "meteor/accounts-base";
 import { AdminLoginMessages } from "./AdminLoginMessages.js";
 import { AdminEmailSettings } from "./AdminEmailSettings.js";
+import { AdminSoftwareAccessCard } from "./SoftwareAccess.js";
 import { groupPresidentsByRegion } from "/imports/utils/presidentRegions";
+
+const getAssistanceUserLabel = (user) => user.role === "CAS" && user.isSecretary
+  ? `${user.username} — Segretario`
+  : user.username;
 
 export const AdminTools = ({ users = [], loginMessages = [], loading = false }) => {
   const [modalOpen, setModalOpen] = useState(false);
@@ -84,12 +89,13 @@ export const AdminTools = ({ users = [], loginMessages = [], loading = false }) 
 
   return <div className="app-content admin-dashboard">
     <header className="admin-dashboard-header">
-      <div><span className="admin-eyebrow">Amministrazione</span><h1>Strumenti</h1><p>Assistenza agli utenti e comunicazioni mostrate al login.</p></div>
+      <div><span className="admin-eyebrow">Amministrazione</span><h1>Strumenti</h1><p>Accesso al software, assistenza agli utenti e comunicazioni.</p></div>
     </header>
     {loading ? <section className="admin-dashboard-card"><p className="mb-0 text-secondary">Caricamento strumenti…</p></section> : <><section className="admin-dashboard-card admin-assistance-card">
       <div><span className="admin-eyebrow">Modalità assistenza</span><h2>Accedi come un utente</h2><p>Controlla ciò che vede l’utente e aiutalo senza conoscere o modificare la sua password. Ogni accesso viene registrato.</p></div>
       <button className="btn btn-primary" type="button" onClick={openModal}>Apri accesso assistenza</button>
     </section>
+    <AdminSoftwareAccessCard />
     <AdminEmailSettings />
     <AdminLoginMessages messages={loginMessages} /></>}
 
@@ -105,7 +111,7 @@ export const AdminTools = ({ users = [], loginMessages = [], loading = false }) 
             <label className="form-label" htmlFor="assistance-user-search">Cerca per nome utente</label>
             <input className="form-control" id="assistance-user-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Scrivi almeno 2 caratteri…" autoComplete="off" />
             {search.trim().length >= 2 && <div className="admin-assistance-search-results">
-              {searchResults.map((item) => <button className="admin-assistance-search-result" type="button" key={item.id} onClick={() => chooseSearchResult(item)}><span><strong>{item.username}</strong><small>{item.role}</small></span><span aria-hidden="true">›</span></button>)}
+              {searchResults.map((item) => <button className="admin-assistance-search-result" type="button" key={item.id} onClick={() => chooseSearchResult(item)}><span><strong>{getAssistanceUserLabel(item)}</strong><small>{item.role}</small></span><span aria-hidden="true">›</span></button>)}
               {searchResults.length === 0 && <p className="text-secondary mb-0">Nessun utente trovato.</p>}
             </div>}
             <div className="admin-assistance-divider"><span>oppure scegli il CAS</span></div>
@@ -116,7 +122,7 @@ export const AdminTools = ({ users = [], loginMessages = [], loading = false }) 
           </> : <>
             <div className="nav nav-tabs mb-3" role="tablist" aria-label="Ruolo utente da assistere">{["Presidente", "CAS", "GVP"].map((itemRole) => <button className={`nav-link ${role === itemRole ? "active" : ""}`} type="button" role="tab" key={itemRole} aria-selected={role === itemRole} onClick={() => { setRole(itemRole); setUserId(organizationUsers.find((item) => item.role === itemRole)?.id || ""); }}>{itemRole}</button>)}</div>
             <label className="form-label" htmlFor="assistance-user">Utente</label>
-            <select className="form-select" id="assistance-user" value={userId} onChange={(event) => setUserId(event.target.value)}><option value="">Seleziona un utente</option>{availableUsers.map((item) => <option key={item.id} value={item.id}>{item.username}</option>)}</select>
+            <select className="form-select" id="assistance-user" value={userId} onChange={(event) => setUserId(event.target.value)}><option value="">Seleziona un utente</option>{availableUsers.map((item) => <option key={item.id} value={item.id}>{getAssistanceUserLabel(item)}</option>)}</select>
             {availableUsers.length === 0 && <p className="text-secondary mt-3 mb-0">Nessun utente disponibile per questo ruolo.</p>}
           </>}</div>
           <div className="card-footer d-flex justify-content-between gap-2">

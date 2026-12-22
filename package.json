@@ -6,6 +6,7 @@
     "test": "node scripts/safe-meteor-test.cjs",
     "test-app": "node scripts/safe-meteor-test.cjs --full-app",
     "test:updates": "node --test tests/softwareUpdates.cjs tests/softwareUpdateApproval.cjs",
+    "test:patient-backups": "node tests/runPatientBackups.cjs",
     "test:doctor-import": "node tests/doctorExcelImport.cjs",
     "test:doctor-assignments": "node tests/doctorAssignments.cjs",
     "test:department-import": "node tests/departmentExcelImport.cjs",

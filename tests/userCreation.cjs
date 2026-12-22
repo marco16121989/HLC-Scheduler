@@ -6,7 +6,8 @@ const path = require("node:path");
 function fixture(existingUsername) {
   const source = fs.readFileSync(path.join(__dirname, "../server/main.js"), "utf8");
   const start = source.indexOf('  async "hlc.syncUsers"');
-  const end = source.indexOf('\n});', start);
+  const end = source.indexOf('\n}));', start);
+  assert.ok(start >= 0 && end > start, 'Metodo utenti non trovato nel blocco registrato');
   const created = [];
   const env = {
     requireUser() {}, check() {},

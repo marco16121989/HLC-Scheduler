@@ -14,6 +14,7 @@ import {
   HospitalsCollection,
   HospitalityOffersCollection,
   NotificationsCollection,
+  PatientNotificationsCollection,
   PatientsCollection,
   PresentationsCollection,
   SupportRequestsCollection,
@@ -170,7 +171,7 @@ export const App = () => {
       presentations: PresentationsCollection.find().fetch().map(toClientRecord),
       events: EventsCollection.find({}, { sort: { startsAt: 1 } }).fetch().map(toClientRecord),
       supportRequests: SupportRequestsCollection.find({}, { sort: { createdAt: -1 } }).fetch().map(toClientRecord),
-      notifications: NotificationsCollection.find({}, { sort: { createdAt: -1 } }).fetch().map((item) => ({
+      notifications: [...NotificationsCollection.find().fetch(),...PatientNotificationsCollection.find().fetch()].sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt)).map((item) => ({
         ...item,
         id: item._id,
       })),
@@ -267,7 +268,10 @@ export const App = () => {
     );
     const removedIds = current.filter((record) => !nextIds.has(record.id)).map((record) => record.id);
     if (kind === "patients") {
-      callServer("hlc.applyPatientChanges", { upserts, removedIds });
+      return Meteor.callAsync("hlc.applyPatientChanges", { upserts, removedIds }).catch(error => {
+        globalThis.alert(error.reason || error.message || "Impossibile salvare i dati.");
+        return false;
+      });
     } else {
       callServer("hlc.applyRecordChanges", kind, { upserts, removedIds });
     }
@@ -329,7 +333,7 @@ export const App = () => {
     return null;
   }
 
-  return <>{!startupComplete && startupLoader}<ConfirmDialogHost />{currentLoginMessage && <><div className="login-message-backdrop" /><div className="login-message-shell" role="dialog" aria-modal="true" aria-labelledby="login-message-title"><section className="login-message-card"><button className="login-message-close" type="button" aria-label={loginMessageIndex < loginMessagesToShow.length - 1 ? "Mostra il messaggio successivo" : "Chiudi il messaggio"} onClick={closeCurrentLoginMessage}><span aria-hidden="true">×</span></button><header className="login-message-header"><img className="login-message-logo" src="/images/hlc-scheduler-logo-optimized.jpg" alt="HLC Scheduler" /><div><span className="login-message-eyebrow">Comunicazione amministratore</span><h2 id="login-message-title">Messaggio importante</h2></div></header><div className="login-message-divider" /><p className="login-message-text">{currentLoginMessage.text}</p><footer className="login-message-footer"><span>HLC Scheduler</span><span>{loginMessagesToShow.length > 1 ? `Messaggio ${loginMessageIndex + 1} di ${loginMessagesToShow.length}` : "Comunicazione di servizio"}</span></footer></section></div></>}{impersonation && <><button className={`impersonation-trigger ${impersonationBannerOpen ? "is-hidden" : ""}`} type="button" aria-label="Apri modalità assistenza" aria-expanded={impersonationBannerOpen} onClick={() => setImpersonationBannerOpen(true)}><span aria-hidden="true">A</span></button><div className={`impersonation-banner ${impersonationBannerOpen ? "is-open" : ""}`} role="status"><span><strong>Modalità assistenza</strong> — Stai operando come {impersonation.targetUsername}</span><div className="impersonation-banner-actions"><button className="btn btn-outline-light btn-sm" type="button" onClick={() => setImpersonationBannerOpen(false)}>Chiudi</button><button className="btn btn-light btn-sm" type="button" onClick={stopImpersonation}>Torna ad Admin</button></div></div></>}{user ? (
+  return <>{!startupComplete && startupLoader}<ConfirmDialogHost />{currentLoginMessage && <><div className="login-message-backdrop" /><div className="login-message-shell" role="dialog" aria-modal="true" aria-labelledby="login-message-title"><section className="login-message-card"><button className="login-message-close" type="button" aria-label={loginMessageIndex < loginMessagesToShow.length - 1 ? "Mostra il messaggio successivo" : "Chiudi il messaggio"} onClick={closeCurrentLoginMessage}><span aria-hidden="true">×</span></button><header className="login-message-header"><img className="login-message-logo" src="/images/hlc-scheduler-logo-optimized-2.0-lightgray.jpg" alt="HLC Scheduler" /><div><span className="login-message-eyebrow">Comunicazione amministratore</span><h2 id="login-message-title">Messaggio importante</h2></div></header><div className="login-message-divider" /><p className="login-message-text">{currentLoginMessage.text}</p><footer className="login-message-footer"><span>HLC Scheduler</span><span>{loginMessagesToShow.length > 1 ? `Messaggio ${loginMessageIndex + 1} di ${loginMessagesToShow.length}` : "Comunicazione di servizio"}</span></footer></section></div></>}{impersonation && <><button className={`impersonation-trigger ${impersonationBannerOpen ? "is-hidden" : ""}`} type="button" aria-label="Apri modalità assistenza" aria-expanded={impersonationBannerOpen} onClick={() => setImpersonationBannerOpen(true)}><span aria-hidden="true">A</span></button><div className={`impersonation-banner ${impersonationBannerOpen ? "is-open" : ""}`} role="status"><span><strong>Modalità assistenza</strong> — Stai operando come {impersonation.targetUsername}</span><div className="impersonation-banner-actions"><button className="btn btn-outline-light btn-sm" type="button" onClick={() => setImpersonationBannerOpen(false)}>Chiudi</button><button className="btn btn-light btn-sm" type="button" onClick={stopImpersonation}>Torna ad Admin</button></div></div></>}{user ? (
     <Home
       user={user}
       users={users}

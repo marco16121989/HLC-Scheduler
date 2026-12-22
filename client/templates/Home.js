@@ -32,9 +32,11 @@ import { Hospitality } from "./Hospitality.js";
 import { AnnualReport } from "./AnnualReport.js";
 import { Reports } from "./Reports.js";
 import { UserManual } from "./UserManual.js";
+import { Backups } from "./Backups.js";
 import { getPagePermission } from "/imports/constants/pagePermissions";
 
 const ICON_PATHS = {
+  backup: ["M12 3v12M7 10l5 5 5-5", "M4 16v5h16v-5"],
   manual: ["M3 4h7a3 3 0 0 1 3 3v15a4 4 0 0 0-4-3H3z", "M13 7a3 3 0 0 1 3-3h6v15h-5a4 4 0 0 0-4 3"],
   dashboard: ["M3 13h8V3H3z", "M13 21h8V11h-8z", "M13 3h8v6h-8z", "M3 15h8v6H3z"],
   calendar: ["M3 5h18v16H3z", "M16 3v4M8 3v4M3 10h18"],
@@ -361,7 +363,7 @@ export const Home = ({
           <a href="#" className="brand-link" aria-label="HLC Scheduler home">
             <img
               className="brand-logo"
-              src="/images/hlc-scheduler-logo-optimized.jpg"
+              src="/images/hlc-scheduler-logo-optimized-2.0-lightgray.jpg"
               alt=""
             />
             <span className="brand-text fw-semibold">HLC Scheduler</span>
@@ -627,6 +629,11 @@ export const Home = ({
                   <p>Rapporto annuale</p>
                 </button>
               </li>}
+              {canViewPage("backups") && <li className="nav-item menu-order-reports">
+                <button className={`nav-link w-100 ${activeView === "backups" ? "active" : ""}`} type="button" onClick={() => openView("backups")}>
+                  <MenuIcon name="backup" /><p>Backup</p>
+                </button>
+              </li>}
               {user.role === "GVP" && (
                 <>
                 {canViewPage("reports") && <li className="nav-item menu-order-reports">
@@ -784,6 +791,8 @@ export const Home = ({
           />
         ) : activeView === "hospitality" && presidentId && canViewPage("hospitality") ? (
           <Hospitality offers={hospitalityOffers} setOffers={setHospitalityOffers} presidentId={presidentId} readOnly={!canEditPage("hospitality")} />
+        ) : activeView === "backups" && presidentId && canViewPage("backups") ? (
+          <Backups key={`${presidentId}:${user.id}`} currentUser={user} presidentId={presidentId} />
         ) : activeView === "reports" && presidentId && canViewPage("reports") ? (
           <Reports users={users} currentUser={user} presidentId={presidentId} />
         ) : activeView === "patient-reports" && presidentId && canViewPage("patient-reports") ? (
@@ -822,7 +831,7 @@ export const Home = ({
             <div className="home-welcome-inner">
               <img
                 className="home-welcome-logo"
-                src="/images/hlc-scheduler-logo-optimized.jpg"
+                src="/images/hlc-scheduler-logo-optimized-2.0-lightgray.jpg"
                 alt="HLC Scheduler"
                 width="900"
                 height="900"

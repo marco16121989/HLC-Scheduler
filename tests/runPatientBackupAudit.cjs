@@ -1,0 +1,13 @@
+const {describe,it}=require('node:test');
+const path=require('node:path'),{pathToFileURL}=require('node:url');
+global.describe=describe;global.it=it;
+require('./runPatientBackups.cjs');
+require('./userCreation.cjs');
+require('./patientNotes.cjs');
+require('./softwareAccess.cjs');
+require('./casProfileFields.cjs');
+(async()=>{
+  for(const name of ['patientPrivacy','patientFollowUp','activityReports','patientPhoneContacts','gvpPatientPhones','patientTransferRecovery',
+    'patientStatusConfirmation','patientAssignmentUsers','gvpPatientCalendar','userProfilePermissions','calendarPatientDates'])
+    await import(pathToFileURL(path.join(__dirname,name+'.test.js')));
+})().catch(error=>{console.error(error);process.exitCode=1;});

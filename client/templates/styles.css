@@ -597,9 +597,11 @@ a {
 
 .login-logo {
   display: block;
-  width: 7rem;
-  height: 7rem;
-  object-fit: contain;
+  width: 100%;
+  max-width: none;
+  height: 5rem;
+  object-fit: cover;
+  object-position: center;
   margin: 0 auto var(--spacing-lg);
   border-radius: var(--radius-sm);
 }
@@ -607,6 +609,10 @@ a {
 .login-card h1 {
   font-size: 2rem;
   line-height: 1.2;
+}
+
+[data-bs-theme="dark"] .login-logo {
+  filter: brightness(0) invert(1);
 }
 
 .login-card > p {

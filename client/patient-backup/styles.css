@@ -1,0 +1,13 @@
+.patient-backup-overlay { position:fixed; inset:0; z-index:20000; display:flex; align-items:center; justify-content:center; padding:24px; background:rgba(15,23,42,.65); }
+.patient-backup-dialog { width:100%; max-width:650px; max-height:90vh; overflow:auto; padding:28px; border-radius:12px; background:var(--bs-body-bg,#fff); color:var(--bs-body-color,#212529); box-shadow:0 12px 48px rgba(0,0,0,.25); }
+.patient-backup-dialog h2 { font-size:1.55rem; margin:4px 0 20px; }
+.patient-backup-eyebrow { color:var(--bs-secondary-color,#606975); font-size:.85rem; }
+.patient-backup-dialog .btn { margin:12px 8px 0 0; }
+.patient-backup-dialog label.form-label { display:block; }
+.patient-backup-dialog details { margin:20px 0; }
+.patient-backup-dialog details input { margin:6px 0 16px; }
+.patient-backup-trigger { position:fixed; bottom:20px; right:20px; z-index:1020; background:var(--bs-body-bg,#fff); }
+.patient-backup-progress { height:6px; overflow:hidden; background:var(--bs-secondary-bg,#eee); border-radius:4px; margin-bottom:18px; }
+.patient-backup-progress span { display:block; width:35%; height:100%; background:var(--bs-primary,#0d6efd); animation:patient-backup-loading 1.5s ease-in-out infinite alternate; }
+@keyframes patient-backup-loading { from { transform:translateX(-100%); } to { transform:translateX(300%); } }
+@media (prefers-reduced-motion:reduce) { .patient-backup-progress span { animation:none; width:100%; } }

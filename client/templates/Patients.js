@@ -171,6 +171,7 @@ export const PatientNote = ({ note, currentUserId, defaultRole, onSave, onDelete
     </> : <p className="mb-1" style={{ whiteSpace: "pre-wrap" }}>{note.text}</p>}</div>
     <div className="patient-note-meta d-flex align-items-center gap-2">
       <span className={`badge ${getNoteRoleBadgeClass(note.authorRole)}`}>{note.authorRole || defaultRole}</span>
+      {note.pendingSync && <span className="badge text-bg-light border" role="status">In attesa di sincronizzazione</span>}
       <small className="text-secondary">
         <span className="d-block">{note.author || defaultRole}</span>
         {(note.createdAt || note.updatedAt) && <span className="d-block">
@@ -520,6 +521,7 @@ export const Patients = ({
   const isPatientIdentityMasked = shouldMaskPatientIdentity({ status: patientStatus, followUpEnabled, departmentHistory });
   const [changeHistory, setChangeHistory] = useState([]);
   const [editingId, setEditingId] = useState(null);
+  const [editingBackupVersion, setEditingBackupVersion] = useState(null);
   const isGvpReadOnly = isGvp && !canEditPatients;
   const isClosedPatientReadOnly = editingId !== null && CLOSED_PATIENT_STATUSES.includes(
     patients.find((patient) => patient.id === editingId)?.status,
@@ -613,7 +615,9 @@ export const Patients = ({
     25,
     `${statusFilter}:${casFilter}:${yearFilter}`,
   );
-  const currentNotePatient = notePatient;
+  const liveNotePatient = currentUser.role === "GVP" && notePatient
+    ? patients.find((patient) => patient.id === notePatient.id) : null;
+  const currentNotePatient = liveNotePatient ? { ...notePatient, gvpNotes: liveNotePatient.gvpNotes } : notePatient;
   const visibleDoctors = doctors.filter(
     (doctor) => doctor.presidentId === presidentId,
   );
@@ -1023,12 +1027,14 @@ export const Patients = ({
       throw new Error("Conferma l’eliminazione dalla finestra del numero di telefono.");
     }
     const saved = editingId
-      ? await new Promise((resolve, reject) => Meteor.call("hlc.updatePatientPhoneNumbers", editingId, changes, deletionConfirmed, (methodError, result) => methodError ? reject(methodError) : resolve(result)))
+      ? await new Promise((resolve, reject) => Meteor.call("hlc.updatePatientPhoneNumbers", editingId, changes, deletionConfirmed, editingBackupVersion, (methodError, result) => methodError ? reject(methodError) : resolve(result)))
       : changes;
-    setDetails(current => ({ ...current, ...saved }));
+    const { __backupVersion, ...savedDetails } = saved;
+    if(__backupVersion!==undefined)setEditingBackupVersion(__backupVersion);
+    setDetails(current => ({ ...current, ...savedDetails }));
   };
 
-  const savePatient = () => {
+  const savePatient = async () => {
     if ([[details.visitingHoursFrom, details.visitingHoursTo], [details.visitingHoursSecondFrom, details.visitingHoursSecondTo]]
       .some(([from, to]) => (from || to) && (!from || !to || from >= to))) {
       setError("Completa l’orario visita: indica un orario iniziale e un orario finale successivo.");
@@ -1115,20 +1121,23 @@ export const Patients = ({
 
     const savedPatient = {
       id: editingId || crypto.randomUUID(),
+      ...(editingId ? { __backupVersion: editingBackupVersion } : {}),
       ...patientData,
     };
 
     if (isEditing) {
-      setPatients((current) =>
+      const saved = await setPatients((current) =>
         current.map((patient) =>
           patient.id === editingId ? { ...patient, ...savedPatient } : patient,
         ),
       );
+      if(saved===false)return false;
       if (statusFilter !== "all" && statusFilter !== savedPatient.status) {
         setStatusFilter("all");
       }
     } else {
-      setPatients((current) => [...current, savedPatient]);
+      const saved = await setPatients((current) => [...current, savedPatient]);
+      if(saved===false)return false;
       if (statusFilter !== "all" && statusFilter !== savedPatient.status) {
         setStatusFilter(savedPatient.status);
       }
@@ -1156,10 +1165,9 @@ export const Patients = ({
   };
 
   const handleOpenPdf = async () => {
-    const savedPatient = savePatient();
-    if (!savedPatient) return;
-
     const pdfWindow = globalThis.open("", "_blank");
+    const savedPatient = await savePatient();
+    if (!savedPatient) {pdfWindow?.close();return;}
     try {
       const doctor = doctors.find((item) => item.id === savedPatient.doctorId);
       const casUser = users.find((item) => item.id === savedPatient.casId);
@@ -1182,9 +1190,9 @@ export const Patients = ({
   };
 
   const handleOpenSimplifiedPdf = async () => {
-    const savedPatient = savePatient();
-    if (!savedPatient) return;
     const pdfWindow = globalThis.open("", "_blank");
+    const savedPatient = await savePatient();
+    if (!savedPatient) {pdfWindow?.close();return;}
     try {
       const { createSimplifiedPatientPdf } = await import("../utils/populateSimplifiedPatientPdf.js");
       const pdfUrl = await createSimplifiedPatientPdf(savedPatient);
@@ -1202,6 +1210,7 @@ export const Patients = ({
 
   const populatePatientForm = (patient) => {
     setEditingId(patient.id);
+    setEditingBackupVersion(patient.__backupVersion);
     setFirstName(patient.firstName);
     setLastName(patient.lastName);
     setAdmissionType(ADMISSION_TYPES.includes(patient.admissionType) ? patient.admissionType : "emergency");
@@ -1429,13 +1438,24 @@ export const Patients = ({
     if (!notePatient || noteSaving || !newGvpNote.trim()) return;
     setNoteSaving(true);
     setNoteError("");
-    Meteor.call("hlc.addPatientNote", notePatient.id, newGvpNote, (methodError) => {
+    const patientId = notePatient.id;
+    Meteor.call("hlc.addPatientNote", patientId, newGvpNote, (methodError, note) => {
       setNoteSaving(false);
       if (methodError) {
         setNoteError(methodError.reason || "Impossibile salvare le note.");
         return;
       }
-      closeNotes();
+      setNewGvpNote("");
+      if (note?.id) {
+        setNotePatient((current) => current?.id === patientId
+          ? { ...current, gvpNotes: [...getGvpNotes(current).filter((item) => item.id !== note.id), note] }
+          : current);
+      } else {
+        Meteor.call("hlc.getPatientDetails", patientId, (detailsError, fullPatient) => {
+          if (!detailsError && fullPatient) setNotePatient((current) => current?.id === patientId
+            ? { ...fullPatient, id: fullPatient._id || patientId } : current);
+        });
+      }
     });
   };
 

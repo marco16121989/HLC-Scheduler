@@ -1,0 +1,16 @@
+{
+  "tool": "Imagegen integrato",
+  "request": "Cambiare solo lo sfondo dei loghi 2.0 da blu a verde, conservando scritte e cornice bianche.",
+  "prompts": {
+    "square": "Edit this exact square HLC Scheduler 2.0 logo. Change ONLY the blue background to a professional medium forest GREEN, target base color #23804A. Preserve the existing subtle background texture or tonal variations but shift all blue background pixels to the same coordinated green hue. Keep ALL white elements exactly as they are: the inset white border, large HLC lettering, cursive Scheduler 2.0 lettering on one line, positioning, proportions, shapes, antialiasing and square canvas. Do not redesign, move or resize text. No extra elements, no shadows added. Output the same flat finished square logo with green background and white lettering.",
+    "horizontal": "Image 1 is the edit target: the WIDE HORIZONTAL HLC Scheduler 2.0 logo. Image 2 is ONLY the approved green palette reference. Change ONLY Image 1's blue background to match the exact forest GREEN background of Image 2, nominal target #23804A. Preserve Image 1's wide 3:1 canvas, white inset rectangular border and exact white HLC Scheduler 2.0 lettering: same shapes, positions, proportions, spacing, calligraphy and baseline. Keep subtle texture as existing, recolored green. No redesign, no text changes, no added elements. Output a single WIDE HORIZONTAL green logo matching Image 1 layout exactly and Image 2 background hue.",
+    "icon": "Image 1 is the edit target: the square borderless HLC Scheduler 2.0 app icon. Image 2 is ONLY the approved green palette reference. Change ONLY Image 1's blue background to match the exact forest GREEN background of Image 2, nominal target #23804A. Preserve the edge-to-edge background and subtle texture. Keep Image 1's white HLC and white cursive Scheduler 2.0 lettering EXACTLY unchanged in size, position, shapes and spacing. Preserve the generous safe padding for the app icon. NO outer white border: target Image 1 is borderless and must remain borderless. No redesign, no extra elements. Output the finished square app icon with matching green background."
+  },
+  "outputs": [
+    "public/images/hlc-scheduler-logo-2.0-green.png",
+    "public/images/hlc-scheduler-logo-optimized-2.0-green.jpg",
+    "public/images/hlc-app-icon-2.0-green.png",
+    "logoOrizzontale-2.0-green.png"
+  ],
+  "aliases": "Anche i file originali e 2.0, inclusi quelli email in private/images, sono stati sostituiti con le copie verdi."
+}

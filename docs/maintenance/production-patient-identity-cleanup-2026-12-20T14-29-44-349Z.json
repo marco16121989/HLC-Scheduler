@@ -1,0 +1,26 @@
+{
+  "executedAt": "2026-12-20T14:29:44.349Z",
+  "environment": "production",
+  "service": "MongoDB Galaxy",
+  "database": "test",
+  "operation": "replace masked patient identity fields with asterisks",
+  "fields": [
+    "firstName",
+    "lastName",
+    "details.maidenName"
+  ],
+  "historyFields": [
+    "changeHistory entries with field firstName, lastName or details.maidenName: oldValue and newValue"
+  ],
+  "mask": "********",
+  "selection": "Same shouldMaskPatientIdentity and isFollowUpPatient functions as imports/api/patientPrivacy.js and imports/api/patientFollowUp.js",
+  "totalBefore": 55,
+  "eligible": 33,
+  "matched": 33,
+  "modified": 33,
+  "totalAfter": 55,
+  "excluded": 22,
+  "followUpExcluded": 1,
+  "remainingEligibleWithIdentity": 0,
+  "excludedIdentityChanges": 0
+}

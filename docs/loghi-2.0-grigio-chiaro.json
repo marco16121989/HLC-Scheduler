@@ -1,0 +1,16 @@
+{
+  "tool": "Imagegen integrato",
+  "request": "Sfondo grigio più chiaro per tutti i loghi 2.0; mantenere scritte e cornice bianche.",
+  "prompts": {
+    "square": "Edit this exact square HLC Scheduler 2.0 logo. Make ONLY the background SIGNIFICANTLY LIGHTER: change the current dark charcoal gray to a LIGHT PEARL GRAY, nominal base color #A3A6A9. The difference must be clearly visible: light neutral gray, not dark gray, not colored, not near-white. Preserve all existing white lettering and the white inset rectangular border exactly in position, size, shapes and spacing. Keep 'Scheduler 2.0' in white cursive on one line. Preserve the subtle texture with minimal tonal variation. No other changes. Output the finished square light gray logo.",
+    "horizontal": "Image 1 is the edit target: the WIDE HORIZONTAL green HLC Scheduler 2.0 logo. Image 2 is ONLY the approved LIGHT PEARL GRAY palette reference. Change ONLY Image 1's green background to the exact LIGHT GRAY of Image 2, nominal #A3A6A9. No green or blue tint and not dark gray. Preserve Image 1's 3:1 wide canvas, inset white border, white HLC lettering and white cursive Scheduler 2.0 lettering exactly in shapes, placement, sizes, spacing and baseline. Keep subtle texture recolored light gray. No other changes. Output the finished WIDE HORIZONTAL light gray logo.",
+    "icon": "Image 1 is the edit target, the square BORDERLESS green HLC Scheduler 2.0 app icon. Image 2 is ONLY the approved LIGHT PEARL GRAY color reference. Change ONLY Image 1's green background to the exact LIGHT GRAY of Image 2, nominal #A3A6A9. No green tint, no blue tint, not dark gray. Keep Image 1 BORDERLESS: do NOT add the border from Image 2. Preserve white HLC and white cursive Scheduler 2.0 lettering in precisely the same shapes, positions, proportions, size, spacing and safe margins. Preserve subtle texture recolored light gray. Output the finished square light gray app icon with NO border."
+  },
+  "outputs": [
+    "public/images/hlc-scheduler-logo-2.0-lightgray.png",
+    "public/images/hlc-scheduler-logo-optimized-2.0-lightgray.jpg",
+    "public/images/hlc-app-icon-2.0-lightgray.png",
+    "logoOrizzontale-2.0-lightgray.png"
+  ],
+  "aliases": "File originali, varianti 2.0 ed email aggiornati; varianti esplicitamente denominate green conservate come versioni precedenti non utilizzate dal gestionale."
+}

@@ -1,4 +1,6 @@
 import { Meteor } from "meteor/meteor";
+import { registerPatientBackups, patientDeviceMethods } from './patient-backups.js';
+import { createSoftwareAccess } from './software-access.js';
 import { WebApp } from "meteor/webapp";
 import { Accounts } from "meteor/accounts-base";
 import { Random } from "meteor/random";
@@ -11,6 +13,7 @@ import { canViewPatientFollowUp, getFollowUpPatientSelector, isFollowUpPatient, 
 import {
   AccessLogsCollection,
   LoginMessagesCollection,
+  SoftwareAccessCollection,
   AbsencesCollection,
   AnnualReportsCollection,
   DepartmentsCollection,
@@ -46,6 +49,11 @@ import { buildAdminCasCounts, groupUserCountsByCas } from "../imports/utils/admi
 import { buildDatabaseStorageSummary } from "../imports/utils/databaseStorage.js";
 import { PATIENT_REPORT_FIELDS } from "../imports/api/activityReports.js";
 
+const softwareAccess=createSoftwareAccess({Meteor,Accounts,SoftwareAccessCollection});
+softwareAccess.register();
+const registerHlcMethods=methods=>Meteor.methods(softwareAccess.guardMethods(methods));
+const publishHlc=(name,publish)=>Meteor.publish(name,softwareAccess.guardPublication(publish));
+
 const usefulFileExtensions = new Set([
   "pdf", "jpg", "jpeg", "png", "gif", "webp", "doc", "docx", "odt", "rtf", "txt",
   "xls", "xlsx", "ods", "csv", "ppt", "pptx", "odp", "zip",
@@ -66,6 +74,10 @@ const clearExpiredImpersonationSessions = () => {
 
 WebApp.connectHandlers.use("/useful-files/download", (request, response) => {
   void (async () => {
+    if(await softwareAccess.isBlocked()) {
+      response.writeHead(503,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store','Retry-After':'60'});
+      response.end('Accesso al gestionale temporaneamente sospeso.');return;
+    }
     const token = new URL(request.url, "http://localhost").searchParams.get("token");
     const download = token ? usefulFileDownloadTokens.get(token) : null;
     if (!download || download.expiresAt < Date.now()) {
@@ -416,62 +428,6 @@ const standardPatientProjection = (hiddenFields = []) => {
   return projection;
 };
 
-const publishPatientCursors = async (subscription, cursors) => {
-  const observers = [];
-  const sourceRecords = cursors.map(() => new Map());
-  const publishedRecords = new Map();
-  const valuesMatch = (first, second) => JSON.stringify(first) === JSON.stringify(second);
-  const syncPatient = (id) => {
-    const availableSources = sourceRecords.filter((source) => source.has(id));
-    if (availableSources.length === 0) {
-      if (publishedRecords.has(id)) subscription.removed(PatientsCollection._name, id);
-      publishedRecords.delete(id);
-      return;
-    }
-    // Il cursore dei pazienti conclusi è l'ultimo e ha la precedenza, così i campi
-    // censurati non possono riapparire durante un cambio di stato simultaneo.
-    const nextFields = maskClosedPatientFields({ ...availableSources.at(-1).get(id) }, CLOSED_PATIENT_HIDDEN_FIELDS);
-    const previousFields = publishedRecords.get(id);
-    if (!previousFields) {
-      publishedRecords.set(id, nextFields);
-      subscription.added(PatientsCollection._name, id, nextFields);
-      return;
-    }
-    const changes = {};
-    for (const field of new Set([...Object.keys(previousFields), ...Object.keys(nextFields)])) {
-      if (!(field in nextFields)) changes[field] = undefined;
-      else if (!valuesMatch(previousFields[field], nextFields[field])) changes[field] = nextFields[field];
-    }
-    publishedRecords.set(id, nextFields);
-    if (Object.keys(changes).length > 0) subscription.changed(PatientsCollection._name, id, changes);
-  };
-  for (let index = 0; index < cursors.length; index += 1) {
-    const source = sourceRecords[index];
-    const cursor = cursors[index];
-    const observer = await cursor.observeChangesAsync({
-      added: (id, fields) => {
-        source.set(id, { ...fields });
-        syncPatient(id);
-      },
-      changed: (id, fields) => {
-        const nextFields = { ...(source.get(id) || {}) };
-        Object.entries(fields).forEach(([field, value]) => {
-          if (value === undefined) delete nextFields[field];
-          else nextFields[field] = value;
-        });
-        source.set(id, nextFields);
-        syncPatient(id);
-      },
-      removed: (id) => {
-        source.delete(id);
-        syncPatient(id);
-      },
-    });
-    observers.push(observer);
-  }
-  subscription.onStop(() => observers.forEach((observer) => observer.stop()));
-};
-
 export const buildPatientNoteNotification = ({ recipientId, patientId, patientName, noteAuthor, noteText }) => ({
   recipientId,
   type: "patient-note",
@@ -616,53 +572,7 @@ const ensureDefaultDepartments = async (presidentId) => {
   }
 };
 
-const sendScheduledAdmissionReminders = async () => {
-  const today = new Date();
-  const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-  const patients = await PatientsCollection.find({
-    admissionType: "scheduled",
-    admissionDate: { $exists: true, $ne: "" },
-    status: { $nin: CLOSED_PATIENT_STATUSES },
-  }).fetchAsync();
-
-  for (const patient of patients) {
-    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(patient.admissionDate || "");
-    if (!match) continue;
-    const admissionDate = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
-    const daysUntilAdmission = Math.round((admissionDate.getTime() - todayStart.getTime()) / 86400000);
-    if (![7, 2].includes(daysUntilAdmission)) continue;
-
-    const gvpIds = getAssignedGvpIds(patient);
-    const recipientIds = [...new Set([...getPatientCoordinatorIds(patient), ...gvpIds])];
-    const patientName = `${patient.lastName || ""} ${patient.firstName || ""}`.trim();
-
-    for (const recipientId of recipientIds) {
-      const recipient = await Meteor.users.findOneAsync(recipientId, { fields: publicUserFields });
-      if (!["Presidente", "CAS", "GVP"].includes(recipient?.profile?.role)) continue;
-      const alreadySent = await NotificationsCollection.findOneAsync({
-        recipientId,
-        type: "scheduled-admission-reminder",
-        patientId: patient._id,
-        admissionDate: patient.admissionDate,
-        reminderDays: daysUntilAdmission,
-      });
-      if (alreadySent) continue;
-
-      await insertNotification({
-        recipientId,
-        type: "scheduled-admission-reminder",
-        patientId: patient._id,
-        patientName,
-        admissionDate: patient.admissionDate,
-        reminderDays: daysUntilAdmission,
-        senderName: "Sistema",
-        message: `Il ricovero programmato di ${patientName || "un paziente assegnato"} è previsto tra ${daysUntilAdmission} giorni.`,
-        createdAt: new Date(),
-        readAt: null,
-      });
-    }
-  }
-};
+// I promemoria paziente vengono calcolati sul dispositivo, dopo la decifratura del backup.
 
 Accounts.validateLoginAttempt((attempt) => {
   if (attempt.allowed && attempt.user?.profile?.disabled) {
@@ -671,7 +581,7 @@ Accounts.validateLoginAttempt((attempt) => {
   return attempt.allowed;
 });
 
-Meteor.publish("hlc-data", async function publishHlcData(resources = []) {
+publishHlc("hlc-data", async function publishHlcData(resources = []) {
   if (!this.userId) {
     return this.ready();
   }
@@ -721,26 +631,8 @@ Meteor.publish("hlc-data", async function publishHlcData(resources = []) {
           }
         : { _id: actor._id };
 
-  if (wants("report-patients") && presidentId && getPagePermission({ ...actor.profile, role }, "reports").view) {
-    // Keep report records separate from patient sheets and publish statistical fields only.
-    const observer = await PatientsCollection.find({ presidentId }, { fields: PATIENT_REPORT_FIELDS }).observeChangesAsync({
-      added: (id, fields) => this.added("patientReportData", id, fields),
-      changed: (id, fields) => this.changed("patientReportData", id, fields),
-      removed: (id) => this.removed("patientReportData", id),
-    });
-    this.onStop(() => observer.stop());
-  }
-
   if (role === "GVP") {
     const cursors = [];
-    if (wants("patients")) {
-      const sharedPatientFields = await getGvpPatientSharedFields(presidentId);
-      const closedGvpFields = sharedPatientFields;
-      await publishPatientCursors(this, [
-        PatientsCollection.find({ presidentId, ...NON_FOLLOW_UP_PATIENT_SELECTOR, status: { $nin: CLOSED_PATIENT_STATUSES }, $or: [{ gvpIds: actor._id }, { gvpId: actor._id }] }, { fields: gvpPatientProjection(sharedPatientFields) }),
-        PatientsCollection.find({ presidentId, ...NON_FOLLOW_UP_PATIENT_SELECTOR, status: { $in: CLOSED_PATIENT_STATUSES }, $or: [{ gvpIds: actor._id }, { gvpId: actor._id }] }, { fields: gvpPatientProjection(closedGvpFields) }),
-      ]);
-    }
     if (wants("users")) {
       const canViewPermissions = getPagePermission({ ...actor.profile, role }, "permissions").view;
       const gvpUsersSelector = getGvpUsersSelector(actor._id, presidentId, canViewPermissions);
@@ -758,14 +650,6 @@ Meteor.publish("hlc-data", async function publishHlcData(resources = []) {
   }
 
   const cursors = [];
-  if (wants("patients") || wants("follow-up")) {
-    const patientCursors = wants("patients") ? [
-      PatientsCollection.find({ ...dataSelector, ...NON_FOLLOW_UP_PATIENT_SELECTOR, status: { $nin: CLOSED_PATIENT_STATUSES } }, { fields: standardPatientProjection() }),
-      PatientsCollection.find({ ...dataSelector, ...NON_FOLLOW_UP_PATIENT_SELECTOR, status: { $in: CLOSED_PATIENT_STATUSES } }, { fields: standardPatientProjection() }),
-    ] : [];
-    patientCursors.push(PatientsCollection.find(getFollowUpPatientSelector(actor)));
-    await publishPatientCursors(this, patientCursors);
-  }
   if (wants("users")) cursors.push(Meteor.users.find(userSelector, { fields: publicUserFields }));
   if (wants("hospitals")) cursors.push(HospitalsCollection.find(dataSelector));
   if (wants("hospitality")) cursors.push(HospitalityOffersCollection.find(getPagePermission({ ...(actor.profile || {}), role }, "hospitality").view ? dataSelector : { _id: null }, { sort: { hostName: 1 } }));
@@ -783,7 +667,7 @@ Meteor.publish("hlc-data", async function publishHlcData(resources = []) {
   return cursors;
 });
 
-Meteor.publish("hlc-events", async function publishHlcEvents() {
+publishHlc("hlc-events", async function publishHlcEvents() {
   if (!this.userId) return this.ready();
   const actor = await Meteor.users.findOneAsync(this.userId);
   if (!actor || actor.profile?.role === "Admin") return this.ready();
@@ -797,7 +681,7 @@ Meteor.publish("hlc-events", async function publishHlcEvents() {
 
 // I dati amministrativi vengono richiesti soltanto aprendo la relativa voce
 // di menu, non durante l'avvio della sessione Admin.
-Meteor.publish("hlc-admin-directory", async function publishHlcAdminDirectory() {
+publishHlc("hlc-admin-directory", async function publishHlcAdminDirectory() {
   if (!this.userId) return this.ready();
   const actor = await Meteor.users.findOneAsync(this.userId, { fields: { profile: 1 } });
   if (actor?.profile?.role !== "Admin") return this.ready();
@@ -807,7 +691,7 @@ Meteor.publish("hlc-admin-directory", async function publishHlcAdminDirectory() 
   ];
 });
 
-Meteor.publish("hlc-admin-support", async function publishHlcAdminSupport() {
+publishHlc("hlc-admin-support", async function publishHlcAdminSupport() {
   if (!this.userId) return this.ready();
   const actor = await Meteor.users.findOneAsync(this.userId, { fields: { profile: 1 } });
   if (actor?.profile?.role !== "Admin") return this.ready();
@@ -816,7 +700,7 @@ Meteor.publish("hlc-admin-support", async function publishHlcAdminSupport() {
 
 // La dashboard Admin riceve gli accessi effettivi degli ultimi dodici mesi
 // e i soli dati identificativi dei CAS, inclusi quelli senza accessi.
-Meteor.publish("hlc-access-logs", async function publishHlcAccessLogs() {
+publishHlc("hlc-access-logs", async function publishHlcAccessLogs() {
   if (!this.userId) return this.ready();
   const actor = await Meteor.users.findOneAsync(this.userId, { fields: { profile: 1 } });
   if (actor?.profile?.role !== "Admin") return this.ready();
@@ -830,7 +714,7 @@ Meteor.publish("hlc-access-logs", async function publishHlcAccessLogs() {
   ];
 });
 
-Meteor.publish("hlc-software-updates", async function publishHlcSoftwareUpdates() {
+publishHlc("hlc-software-updates", async function publishHlcSoftwareUpdates() {
   if (!this.userId) return this.ready();
   const actor = await Meteor.users.findOneAsync(this.userId, { fields: { "profile.role": 1 } });
   if (!actor) return this.ready();
@@ -841,12 +725,12 @@ Meteor.publish("hlc-software-updates", async function publishHlcSoftwareUpdates(
   });
 });
 
-Meteor.publish("hlc-software-update-reads", function publishHlcSoftwareUpdateReads() {
+publishHlc("hlc-software-update-reads", function publishHlcSoftwareUpdateReads() {
   if (!this.userId) return this.ready();
   return SoftwareUpdateReadsCollection.find({ _id: this.userId }, { fields: { seenIds: 1 } });
 });
 
-Meteor.publish("hlc-notifications", function publishHlcNotifications() {
+publishHlc("hlc-notifications", function publishHlcNotifications() {
   if (!this.userId) {
     return this.ready();
   }
@@ -866,7 +750,7 @@ const buildPatientCasNoteNotification = ({ recipientId, patientId, patientName, 
   readAt: null,
 });
 
-Meteor.publish("hlc-login-messages", async function publishHlcLoginMessages() {
+publishHlc("hlc-login-messages", async function publishHlcLoginMessages() {
   if (!this.userId) return this.ready();
   const actor = await Meteor.users.findOneAsync(this.userId, { fields: { profile: 1 } });
   if (actor?.profile?.role === "Admin") {
@@ -877,7 +761,7 @@ Meteor.publish("hlc-login-messages", async function publishHlcLoginMessages() {
   return LoginMessagesCollection.find({ startDate: { $lte: today }, endDate: { $gte: today } }, { sort: { startDate: 1, createdAt: 1 } });
 });
 
-Meteor.publish("hlc-annual-reports", async function publishHlcAnnualReports(presidentId) {
+publishHlc("hlc-annual-reports", async function publishHlcAnnualReports(presidentId) {
   if (!this.userId) return this.ready();
   check(presidentId, String);
   const actor = await Meteor.users.findOneAsync(this.userId, { fields: { profile: 1 } });
@@ -909,7 +793,7 @@ const getAdminCountsByCas = async (kind) => {
   return buildAdminCasCounts(presidents, groups);
 };
 
-Meteor.methods({
+registerHlcMethods(patientDeviceMethods({
   async "hlc.markSoftwareUpdatesSeen"(updateIds) {
     requireUser(this);
     check(updateIds, [String]);
@@ -2795,7 +2679,11 @@ Meteor.methods({
       }
     }
   },
-});
+}));
+
+registerPatientBackups({PatientsCollection,NotificationsCollection,getActorPresidentId,
+  guardMethods:softwareAccess.guardMethods,
+  isImpersonating:connectionId=>impersonationConnectionTokens.has(connectionId)});
 
 const ensurePerformanceIndexes = async () => {
   await Promise.all([
@@ -2825,7 +2713,7 @@ const ensurePerformanceIndexes = async () => {
 };
 
 const runServerMaintenance = async () => {
-  await recoverInternalTransferPatients(PatientsCollection);
+  // La manutenzione server non modifica l'archivio pazienti.
   await ensurePerformanceIndexes();
   await initializeWebPush();
   const adminUsername = formatUserName(
@@ -2870,13 +2758,6 @@ const runServerMaintenance = async () => {
 
   // Keep this function referenced during development for easy server-side inspection.
   void userView;
-
-  await sendScheduledAdmissionReminders();
-  Meteor.setInterval(() => {
-    sendScheduledAdmissionReminders().catch((error) => {
-      console.error("Impossibile controllare i promemoria dei ricoveri programmati.", error);
-    });
-  }, 60 * 60 * 1000);
 };
 
 Meteor.startup(async () => {
