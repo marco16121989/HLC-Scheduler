@@ -36,14 +36,17 @@ async function createServer(t,options={}) {
   const {DEFAULT_GVP_PATIENT_SHARED_FIELDS}=await import('../imports/constants/gvpPatientSharing.js');
   const {prepareClosedPatient}=await import('../imports/patient-backup/closedPatients.js');
   const {pickGvpPatientFields}=await import('../imports/api/gvpPatientVisibility.js');
+  const {createMongoPatientBackupStore}=await import('../server/patient-backup-mongo.js');
   const source=(await fs.readFile(path.join(__dirname,'../server/patient-backups.js'),'utf8')).replace(/^import .*;\r?\n/gm,'').replace(/\bexport /g,'');
   const context=vm.createContext({Meteor,fs:fsSync,path,crypto,EJSON:{stringify:JSON.stringify},getPagePermission,DEFAULT_GVP_PATIENT_SHARED_FIELDS,prepareClosedPatient,pickGvpPatientFields,
-    process:{env:{HLC_PATIENT_BACKUP_DIR:root}},console,createPatientBackupStore:(...args)=>{const s=createPatientBackupStore(...args);stores.push(s);return s;}});
+    process:{env:{HLC_PATIENT_BACKUP_DIR:root,...(options.mongoDb?{HLC_PATIENT_BACKUP_STORAGE:'mongo'}:{})}},console,
+    createMongoPatientBackupStore:(...args)=>{const s=createMongoPatientBackupStore(...args);stores.push(s);return s;},
+    createPatientBackupStore:(...args)=>{const s=createPatientBackupStore(...args);stores.push(s);return s;}});
   vm.runInContext(source+'\nglobalThis.registerPatientBackups=registerPatientBackups;globalThis.patientDeviceMethods=patientDeviceMethods;',context);
   const main=await fs.readFile(path.join(__dirname,'../server/main.js'),'utf8'),resolverStart=main.indexOf('const getActorPresidentId = async (actor) => {');
   const resolver=main.slice(resolverStart,main.indexOf('\n};',resolverStart)+3);
   vm.runInContext(resolver+'\nglobalThis.resolveAuditCas=getActorPresidentId;',context);
-  context.registerPatientBackups({PatientsCollection:patients,NotificationsCollection:notifications,getActorPresidentId:context.resolveAuditCas,isImpersonating:id=>id==='support'});
+  context.registerPatientBackups({PatientsCollection:patients,NotificationsCollection:notifications,getActorPresidentId:context.resolveAuditCas,isImpersonating:id=>id==='support',getMongoDb:()=>options.mongoDb});
   const call=(user,name,...args)=>methods['hlc.patientBackup'+name].apply({userId:user,connection:{id:'normal'}},args);
   const key=await keyFromCode(createCode()),box=await encrypt(key,{value:'Cifrato'},'test');
   return {methods,call,box,patients,notifications,accounts,root,context,store:()=>stores[0]};

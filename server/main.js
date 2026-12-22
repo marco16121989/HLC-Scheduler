@@ -1,4 +1,5 @@
 import { Meteor } from "meteor/meteor";
+import { MongoInternals } from 'meteor/mongo';
 import { registerPatientBackups, patientDeviceMethods } from './patient-backups.js';
 import { createSoftwareAccess } from './software-access.js';
 import { WebApp } from "meteor/webapp";
@@ -2682,6 +2683,7 @@ registerHlcMethods(patientDeviceMethods({
 }));
 
 registerPatientBackups({PatientsCollection,NotificationsCollection,getActorPresidentId,
+  getMongoDb:()=>MongoInternals.defaultRemoteCollectionDriver().mongo.db,
   guardMethods:softwareAccess.guardMethods,
   isImpersonating:connectionId=>impersonationConnectionTokens.has(connectionId)});
 

@@ -1,0 +1,26 @@
+{
+  "verifiedAt": "2026-12-22T21:18:11.389Z",
+  "database": "test",
+  "host": "b41f69a94e2f-3.us-mongodb.galaxy-cloud.io",
+  "applied": true,
+  "archives": [
+    {
+      "revision": 24,
+      "records": 5,
+      "history": 20,
+      "passwordConfigured": true,
+      "sha256": "a2a2823f4c72501862090d7cba89975f9b83bdf7a48e0f0a1862543ab392e965",
+      "alreadyPresent": true,
+      "verified": true
+    },
+    {
+      "revision": 6,
+      "records": 31,
+      "history": 5,
+      "passwordConfigured": false,
+      "sha256": "9b65efb39d157bebe1ef129622391124868bb7282a288f23e149d8e291e147ee",
+      "alreadyPresent": true,
+      "verified": true
+    }
+  ]
+}

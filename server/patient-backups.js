@@ -4,6 +4,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { EJSON } from 'meteor/ejson';
 import { createPatientBackupStore } from './patient-backup-store.js';
+import { createMongoPatientBackupStore } from './patient-backup-mongo.js';
 import { getPagePermission } from '../imports/constants/pagePermissions.js';
 import { DEFAULT_GVP_PATIENT_SHARED_FIELDS } from '../imports/constants/gvpPatientSharing.js';
 import { prepareClosedPatient } from '../imports/patient-backup/closedPatients.js';
@@ -21,12 +22,18 @@ export function patientDeviceMethods(methods) {
   }]));
 }
 
-export function registerPatientBackups({PatientsCollection, NotificationsCollection, getActorPresidentId, isImpersonating,guardMethods=methods=>methods}) {
+export function registerPatientBackups({PatientsCollection, NotificationsCollection, getActorPresidentId, isImpersonating,guardMethods=methods=>methods,getMongoDb}) {
   let relay;
   function storage() {
     if(relay) return relay;
     let root=process.env.HLC_PATIENT_BACKUP_DIR;
-    if(!root && Meteor.isProduction) throw new Meteor.Error('backup-storage-required','Configurare HLC_PATIENT_BACKUP_DIR su uno spazio persistente prima di usare i pazienti.');
+    const mode=process.env.HLC_PATIENT_BACKUP_STORAGE || (root?'file':'mongo');
+    if(mode==='mongo') {
+      if(!getMongoDb)throw new Meteor.Error('backup-storage-required','Connessione persistente all’archivio cifrato non disponibile.');
+      relay=createMongoPatientBackupStore(getMongoDb());return relay;
+    }
+    if(mode!=='file')throw new Meteor.Error('backup-storage-required','Tipo di archivio cifrato non valido.');
+    if(!root && Meteor.isProduction) throw new Meteor.Error('backup-storage-required','Per il deposito su file occorre configurare una cartella persistente. Su Galaxy usare HLC_PATIENT_BACKUP_STORAGE=mongo.');
     if(!root) {
       let project=process.cwd();
       while(!fs.existsSync(path.join(project,'.meteor','release'))) {
@@ -74,24 +81,28 @@ export function registerPatientBackups({PatientsCollection, NotificationsCollect
     for(const entry of entries) {
       const current=await PatientsCollection.findOneAsync(entry.id);
       if(current && current.presidentId!==cas)throw new Meteor.Error('invalid-archive','Identificativo già usato da un altro CAS.');
-      if(current?.__patientArchive?.pending && current.__patientArchive.version>entry.expectedVersion) {
+      if(current?.__patientArchive && current.__patientArchive.version>entry.expectedVersion) {
         const proposed=entry.deleted?null:prepareClosedPatient(entry.patient);
-        if(current.__patientArchive.version!==entry.expectedVersion+1 || current.__patientArchive.deleted!==(entry.deleted===true) ||
+        if(!current.__patientArchive.pending || current.__patientArchive.version!==entry.expectedVersion+1 || current.__patientArchive.deleted!==(entry.deleted===true) ||
           proposed && Object.entries(proposed).some(([field,value])=>EJSON.stringify(current[field])!==EJSON.stringify(value)))
           throw new Meteor.Error('backup-conflict','Un salvataggio nel database deve essere completato prima di modificare questo caso.');
       }
       if(entry.deleted) {
         if(role!=='Presidente' || !current?.__patientArchive)throw new Meteor.Error('not-authorized','Solo il Presidente può eliminare un caso archiviato.');
-        prepared.push({entry,fields:null});continue;
+        prepared.push({entry,fields:null,expectedMetadata:current.__patientArchive});continue;
       }
       if(!entry.patient || entry.patient._id!==entry.id || entry.patient.presidentId!==cas)throw new Meteor.Error('invalid-archive','Caso non appartenente a questo CAS.');
       const fields=prepareClosedPatient(entry.patient);delete fields._id;
       if(EJSON.stringify(fields).length>8*1024*1024)throw new Meteor.Error('invalid-archive','Caso troppo grande.');
-      prepared.push({entry,fields});
+      prepared.push({entry,fields,expectedMetadata:current?.__patientArchive});
     }
-    for(const {entry,fields} of prepared) {
+    for(const {entry,fields,expectedMetadata} of prepared) {
       const metadata={version:entry.expectedVersion+1,expectedVersion:entry.expectedVersion,deleted:entry.deleted===true,pending:true};
-      await PatientsCollection.upsertAsync({_id:entry.id,presidentId:cas},{$set:{...fields,__patientArchive:metadata}});
+      const selector={_id:entry.id,presidentId:cas,...(expectedMetadata
+        ? {'__patientArchive.version':expectedMetadata.version,'__patientArchive.pending':expectedMetadata.pending,'__patientArchive.deleted':expectedMetadata.deleted}
+        : {__patientArchive:{$exists:false}})};
+      try {await PatientsCollection.upsertAsync(selector,{$set:{...fields,__patientArchive:metadata}});}
+      catch(error){if(error.code===11000 || /duplicate/i.test(error.message || ''))throw new Meteor.Error('backup-conflict','Il caso è stato modificato da un altro dispositivo. La copia locale è conservata.');throw error;}
       const saved=await PatientsCollection.findOneAsync(entry.id);
       if(saved?.presidentId!==cas || saved.__patientArchive?.version!==metadata.version || saved.__patientArchive?.deleted!==metadata.deleted ||
         (fields && Object.entries(fields).some(([field,value])=>EJSON.stringify(saved[field])!==EJSON.stringify(value))))throw new Meteor.Error('archive-verification-failed','Salvataggio nel database non verificato. Il caso resta nel backup.');

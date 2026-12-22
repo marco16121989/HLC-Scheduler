@@ -1,10 +1,12 @@
 # Verifica del flusso backup pazienti
 
-Esito finale: **151 test automatici superati, 0 fallimenti**. Le **9 verifiche Web Crypto/IndexedDB nel browser reale** del collaudo precedente restano documentate qui sotto. Il nuovo modal di salvataggio è stato inoltre verificato in un'anteprima isolata nel browser, con il componente React e il CSS effettivi: apertura, blocco di Escape, centratura su mobile, chiusura automatica, ripristino del focus e dello scorrimento. Questa anteprima usa un salvataggio simulato e non si collega al gestionale.
+Esito finale: **165 test automatici superati, 0 fallimenti**: 151 regressioni e 14 verifiche del deposito su MongoDB reale isolato. Le **9 verifiche Web Crypto/IndexedDB nel browser reale** del collaudo precedente restano documentate qui sotto. Il nuovo modal di salvataggio è stato inoltre verificato in un'anteprima isolata nel browser, con il componente React e il CSS effettivi: apertura, blocco di Escape, centratura su mobile, chiusura automatica, ripristino del focus e dello scorrimento. Questa anteprima usa un salvataggio simulato e non si collega al gestionale.
 
 ## Metodo
 
 Collaudo eseguito su una copia isolata del sorgente, con utenti e pazienti fittizi, cartelle temporanee e senza connessioni ai dati del gestionale. Le prove integrate eseguono il codice effettivo del client e dei metodi server, collegati da un trasporto di test; Meteor e la collezione MongoDB sono simulati. Il salvataggio dei file cifrati usa il filesystem reale della cartella temporanea.
+
+Le ulteriori prove Galaxy avviano un MongoDB reale locale in una directory temporanea e su una porta libera vincolata a `127.0.0.1`. Il deposito degli archivi viene realmente scritto e riletto dal database di collaudo; non viene usata `MONGO_URL`. Per includerle impostare `HLC_TEST_MONGOD` e `HLC_TEST_MONGODB_DRIVER`. Il trasferimento successivo degli archivi cifrati verso Galaxy è un'operazione distinta dai test, documentata in [galaxy-backup-storage.md](galaxy-backup-storage.md).
 
 Comando ripetibile: `node tests/runPatientBackupAudit.cjs`. La suite comprende le prove backup, i nuovi percorsi integrati e le regressioni su utenti, permessi, note, privacy, follow-up, contatti, calendario e report. La compilazione di client e server è inclusa.
 
@@ -14,6 +16,7 @@ Comando ripetibile: `node tests/runPatientBackupAudit.cjs`. La suite comprende l
 
 | Percorso | Verifica |
 |---|---|
+| Deposito cifrato su Galaxy | Persistenza MongoDB, riavvio, scrittori concorrenti, archivi oltre 16 MiB, venti revisioni, cifrati dei casi archiviati rimossi dalle revisioni, risposte perse e parti mancanti; trasferimento additivo con verifica di password e cronologia invariata. |
 | Blocco accesso Admin | Login e sessioni non admin bloccati, metodi e sottoscrizioni operative controllati dal server, Admin ancora abilitato allo sblocco, persistenza e revisione, nessuna scrittura iniziale, protezione del profilo e del flag, schermata client e ripresa di una modifica cifrata in attesa. Dettagli in [software-access.md](software-access.md). |
 | Modal di salvataggio paziente | Compare subito, anche per operazioni in coda, resta aperto fino alla conferma di tutte le scritture e si chiude anche in caso di errore. Copre le note GVP. Letture del dettaglio e sincronizzazioni automatiche non aprono il modal. |
 | Note GVP in attesa del CAS | Visibili subito, con indicazione di attesa, su ricoverati e dimessi archiviati; dettaglio, aggiornamento, ricaricamento e secondo dispositivo. Modifica/eliminazione prima dell'integrazione, invio fallito e risposta persa, nessun duplicato dopo la conferma CAS. Testo conservato cifrato nella memoria persistente. |

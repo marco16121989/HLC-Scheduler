@@ -14,9 +14,9 @@ function box(value) {
   }
   return {iv:value.iv, data:value.data};
 }
-function createPatientBackupStore(root) {
+function createPatientBackupStore(root,{persistence}={}) {
   const queues = new Map();
-  let opening;const token=crypto.randomUUID(),lock=path.join(root,'.writer.lock');
+  let opening;const token=crypto.randomUUID(),lock=persistence?null:path.join(root,'.writer.lock');
   function release() {
     try {if(JSON.parse(fsSync.readFileSync(lock,'utf8')).token===token)fsSync.unlinkSync(lock);}catch(error){if(error.code!=='ENOENT')console.error('Blocco archivio non rilasciato:',error.code);}
   }
@@ -38,6 +38,7 @@ function createPatientBackupStore(root) {
   // Hex mantiene distinti gli ID anche sui filesystem Windows senza distinzione maiuscole/minuscole.
   const directory = cas => {if (!validId(cas)) throw problem('invalid-cas', 'CAS non valido.'); return path.join(root,Buffer.from(cas,'utf8').toString('hex'));};
   async function read(cas) {
+    if(persistence){if(!validId(cas))throw problem('invalid-cas','CAS non valido.');return persistence.read(cas);}
     await ensureOpen();
     try {return JSON.parse(await fs.readFile(path.join(directory(cas),'archive.json'),'utf8'));}
     catch(error) {if(error.code === 'ENOENT') return null; throw error;}
@@ -62,6 +63,7 @@ function createPatientBackupStore(root) {
     return copy;
   }
   async function save(cas, value, previous, purgeIds=[]) {
+    if(persistence)return persistence.save(cas,value,previous,purgeIds);
     const dir=directory(cas); await fs.mkdir(path.join(dir,'history'),{recursive:true,mode:0o700});
     if(purgeIds.length)for(const name of (await fs.readdir(path.join(dir,'history'))).filter(name=>/^\d+\.json$/.test(name))) {
       const file=path.join(dir,'history',name),historic=JSON.parse(await fs.readFile(file,'utf8'));
@@ -177,6 +179,7 @@ function createPatientBackupStore(root) {
     });
   }
   async function history(cas, revision) {
+    if(persistence){if(!validId(cas))throw problem('invalid-cas','CAS non valido.');return persistence.history(cas,revision);}
     if(revision!==undefined) {
       if(!Number.isSafeInteger(revision) || revision<1)throw problem('invalid-revision','Versione non valida.');
       return JSON.parse(await fs.readFile(path.join(directory(cas),'history',revision+'.json'),'utf8'));
@@ -186,6 +189,6 @@ function createPatientBackupStore(root) {
     catch(error){if(error.code==='ENOENT')return [];throw error;}
   }
   return {read,initialize,setPassword,commit,command,snapshot,markMigrated,exclusive,history,
-    async close(){await Promise.all(queues.values());if(opening)await opening.catch(()=>{});release();process.removeListener('exit',release);}};
+    async close(){await Promise.all(queues.values());if(persistence){await persistence.close?.();return;}if(opening)await opening.catch(()=>{});release();process.removeListener('exit',release);}};
 }
 export {createPatientBackupStore,validId};
