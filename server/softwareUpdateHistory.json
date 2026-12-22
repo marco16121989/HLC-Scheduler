@@ -1,6 +1,29 @@
 {
-  "lastProcessedCommit": "7cf4c9dbf3e0f03dbe97906f6f59a74782310ff0",
+  "lastProcessedCommit": "7a87b41df1fec4c1d3dc7db5f47e6d8797c55646",
   "updates": [
+    {
+      "version": "1.0.13",
+      "releaseNumber": 13,
+      "sourceCommit": "7a87b41df1fec4c1d3dc7db5f47e6d8797c55646",
+      "date": "2026-12-22",
+      "summary": "Aggiornamenti alle funzionalità del gestionale",
+      "changes": [
+        "Aggiornata la documentazione.",
+        "Aggiornata la gestione dei pazienti.",
+        "Aggiornate le funzionalità del gestionale.",
+        "Aggiornati i controlli automatici del software."
+      ]
+    },
+    {
+      "version": "1.0.12",
+      "releaseNumber": 12,
+      "sourceCommit": "c908943d8524a7db9b4c05d6c2c2c5b0b9c40a90",
+      "date": "2026-12-22",
+      "summary": "correzione backup",
+      "changes": [
+        "correzione backup"
+      ]
+    },
     {
       "version": "1.0.11",
       "releaseNumber": 11,
