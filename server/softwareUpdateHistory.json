@@ -1,6 +1,27 @@
 {
-  "lastProcessedCommit": "7a87b41df1fec4c1d3dc7db5f47e6d8797c55646",
+  "lastProcessedCommit": "2c637545ad1974e6ad4789177484dc351679a7f1",
   "updates": [
+    {
+      "version": "1.0.15",
+      "releaseNumber": 15,
+      "sourceCommit": "2c637545ad1974e6ad4789177484dc351679a7f1",
+      "date": "2026-12-22",
+      "summary": "Aggiornamenti alle funzionalità del gestionale",
+      "changes": [
+        "Aggiornata la gestione dei pazienti.",
+        "Aggiornata l’interfaccia del gestionale."
+      ]
+    },
+    {
+      "version": "1.0.14",
+      "releaseNumber": 14,
+      "sourceCommit": "9707c89bacb193c124669b736c03fd815048166c",
+      "date": "2026-12-22",
+      "summary": "correzione modal marge paziente",
+      "changes": [
+        "correzione modal marge paziente"
+      ]
+    },
     {
       "version": "1.0.13",
       "releaseNumber": 13,
