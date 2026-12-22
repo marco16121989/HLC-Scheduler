@@ -36,7 +36,7 @@ Comando ripetibile: `node tests/runPatientBackupAudit.cjs`. La suite comprende l
 | Cambio account durante un trasferimento | Nessun invio dei pazienti del vecchio CAS al nuovo CAS |
 | Cambio ruolo o autorizzazione | Svuotamento delle vecchie viste e nuova autenticazione del flusso |
 | Cambio CAS con modifiche non inviate | Blocco della sostituzione della copia precedente, senza cancellare la coda |
-| Due dispositivi modificano lo stesso caso | Rilevamento del conflitto senza sovrascrittura silenziosa |
+| Due dispositivi modificano lo stesso caso | Modal di confronto con ricaricamento esplicito, conservazione dei campi compatibili, scelta obbligatoria sui valori concorrenti e sui gruppi collegati, salvataggio manuale. Test sia su schede obsolete sia su collisioni atomiche; un ulteriore aggiornamento torna a bloccare la versione obsoleta. Recupero locale cifrato conservato fino alla conferma del salvataggio. |
 | Chiusura annullata | Backup e database invariati |
 | Dimissione, decesso, trasferimento esterno | Tre campi sostituiti da asterischi, altri dati conservati nel DB, report mantenuti |
 | Follow-up e trasferimento interno | Permanenza nel backup completo fino all’effettiva regola di mascheramento |

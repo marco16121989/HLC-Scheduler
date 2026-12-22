@@ -259,7 +259,7 @@ export const App = () => {
   }, [notifications, user?.id]);
 
 
-  const makeSetter = (kind, current) => (update) => {
+  const makeSetter = (kind, current) => (update, options = {}) => {
     const next = typeof update === "function" ? update(current) : update;
     const currentById = new Map(current.map((record) => [record.id, record]));
     const nextIds = new Set(next.map((record) => record.id));
@@ -269,6 +269,7 @@ export const App = () => {
     const removedIds = current.filter((record) => !nextIds.has(record.id)).map((record) => record.id);
     if (kind === "patients") {
       return Meteor.callAsync("hlc.applyPatientChanges", { upserts, removedIds }).catch(error => {
+        if (options.onError?.(error) === true) return false;
         globalThis.alert(error.reason || error.message || "Impossibile salvare i dati.");
         return false;
       });

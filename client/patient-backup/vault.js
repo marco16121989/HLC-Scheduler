@@ -26,7 +26,7 @@ async function rpc(name,...args) {
 const listeners=new Set();let version=0, generation=0, user=null, status=null, device=null, key=null, config=null, configVersion=0;
 let state={phase:'idle',message:''}, queue=Promise.resolve(), patients=new Map(),reads={},preparedImport=null,importGeneration=0;
 let databasePatients=new Map(),closedPatientsLoaded=false;
-let pendingRecoveryExport=null,gvpCommands=[],savingCount=0;
+let pendingRecoveryExport=null,gvpCommands=[],savingCount=0,patientMergeActive=false;
 const scope=()=>status.casId;
 const context=(id,v,recipient='cas')=>`hlc-patients:1:${scope()}:${id}:${v}:${recipient}`;
 const encode=value=>EJSON.stringify(value), decode=value=>EJSON.parse(value);
@@ -112,7 +112,7 @@ function purgeLocalHistory() {
 }
 export const subscribe=listener=>{listeners.add(listener);return()=>listeners.delete(listener);};
 export const getVersion=()=>version;
-export const getState=()=>({...state,status,pending:!!device?.pending,saving:savingCount>0 && Meteor.userId()===user?._id,
+export const getState=()=>({...state,status,patientMergeActive,pending:!!device?.pending,saving:savingCount>0 && Meteor.userId()===user?._id,
   closedCandidateCount:casRole()?[...patients.values()].filter(patient=>!patient.__storedInDatabase && !patient.deleted && shouldMaskPatientIdentity(patient)).length:0});
 function emit(next={}) {state={...state,...next};version++;for(const listener of listeners)listener();}
 function exclusive(fn) {const task=queue.then(fn);queue=task.catch(()=>{});return task;}
@@ -237,6 +237,10 @@ async function commit(changed,removed=[],acknowledge=[],{keepClosedInBackup=fals
   device.pending={changes:{records,acknowledge,...(archives.length?{archives}:{})},savedAt:new Date().toISOString()};
   await persist(); // Nessuna scrittura remota finché la copia locale non è stata conservata.
   await flush();await absorb(await loadSnapshot(device.revision));
+  const savedIds=new Set([...changed,...removed].map(patient=>patient._id));
+  if(device.mergeRecoveries?.some(entry=>savedIds.has(entry.patientId))){
+    device.mergeRecoveries=device.mergeRecoveries.filter(entry=>!savedIds.has(entry.patientId));await persist();
+  }
 }
 async function processCommands(commands) {
   for(const command of commands || []) {
@@ -300,7 +304,7 @@ async function sync() {
 async function beginSession(account) {
   const session=++generation;
   user=account;key=null;device=null;status=null;config=null;patients=new Map();
-  databasePatients=new Map();closedPatientsLoaded=false;gvpCommands=[];savingCount=0;
+  databasePatients=new Map();closedPatientsLoaded=false;gvpCommands=[];savingCount=0;patientMergeActive=false;
   PatientsCollection.remove({});PatientReportDataCollection.remove({});PatientNotificationsCollection.remove({});
   if(!account || account.profile?.role==='Admin'){emit({phase:'idle',message:''});return;}
   emit({phase:'loading',message:'Caricamento del backup pazienti del tuo CAS…'});
@@ -502,6 +506,39 @@ export async function migrate() {
     emit({phase:state.phase==='conflict'?'conflict':'migration',message:error.reason || error.message});return false;
   }
 }
+export function setPatientMergeActive(active) {patientMergeActive=!!active;emit();}
+
+// Reload only on request. A rejected encrypted write is kept separately for
+// recovery, never retried over the newly loaded shared version.
+export async function reloadPatientForMerge(id) {
+  return exclusive(async()=>{
+    const operation=sessionContext();operation.check();
+    if(!key || !['ready','conflict'].includes(state.phase) || !casRole())throw new Error('Riapri il backup prima di ricaricare il paziente.');
+    const freshStatus=await readStatus();
+    if(freshStatus.casId!==scope() || !freshStatus.canWrite || freshStatus.role!==status.role)throw sessionError();
+    const snapshot=await rpc('hlc.patientBackupLoad',0,'cas',true);
+    if(!snapshot || snapshot.revision<device.revision)throw new Error('La versione condivisa non è disponibile. Le tue modifiche restano nella scheda.');
+    const record=snapshot.records.find(record=>record.id===id);
+    if(!record || record.revoked || record.archived)throw new Error('Il paziente è stato rimosso o archiviato. Le tue modifiche restano nella scheda.');
+    const latest=visiblePatient(await unseal(record.box,id,record.version));operation.check();
+    if(!latest || latest.deleted || ['Dimesso','Deceduto','Trasferito'].includes(latest.status))throw new Error('Il paziente è stato concluso o non è più disponibile. Le tue modifiche restano nella scheda.');
+    const pending=device.pending;
+    if(pending) {
+      const changes=pending.changes,entries=[...(changes.records || []),...(changes.archives || [])];
+      if(entries.length!==1 || entries[0].id!==id || entries[0].deleted || (changes.acknowledge || []).length ||
+        Object.keys(changes).some(key=>!['records','archives','acknowledge'].includes(key)))
+        throw new Error('Ci sono altre modifiche in attesa. Conserva una copia dalla sezione Backup prima di proseguire.');
+      device.mergeRecoveries=[...(device.mergeRecoveries || []),{patientId:id,pending:structuredClone(pending)}];
+      device.pending=null;
+      try {await persist();}catch(error){device.pending=pending;throw error;}
+    }
+    try {await absorb(snapshot);operation.check();}
+    catch(error){if(pending){device.pending=pending;await persist();}throw error;}
+    emit({phase:'ready',message:''});
+    return applyPatientOperation({method:'getPatientDetails',args:[id],patients:displayedPatients(),actor:user,casId:scope(),members:status.members}).result;
+  });
+}
+
 export async function invoke(method,args) {
   const writing=method!=='getPatientDetails',session=generation;
   if(writing){savingCount++;emit();}
@@ -655,6 +692,7 @@ export async function exportBackup() {
   if(device?.pending)value.records=[...value.records.filter(r=>!device.pending.changes.records.some(p=>p.id===r.id)),
     ...device.pending.changes.records.map(r=>({id:r.id,version:r.expectedVersion+1,box:r.box}))];
   if(device?.pending)value.pendingChanges=structuredClone(device.pending.changes);
+  if(device?.mergeRecoveries?.length)value.mergeRecoveries=structuredClone(device.mergeRecoveries);
   downloadFile('HLC-backup-pazienti-cifrato-'+Date.now()+'.json',value);
   if(device?.pending)pendingRecoveryExport=encode(device.pending);
 }

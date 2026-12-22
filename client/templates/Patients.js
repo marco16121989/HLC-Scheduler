@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { CLOSED_PATIENT_HIDDEN_FIELDS, shouldMaskPatientIdentity } from "../../imports/api/patientPrivacy.js";
 import { Meteor } from "meteor/meteor";
 import { PatientPhoneNumbers } from "./PatientPhoneNumbers.js";
@@ -15,6 +15,10 @@ import {
   GVP_PATIENT_SUMMARY_FIELDS,
 } from "/imports/constants/gvpPatientSharing";
 import { PaginationControls, usePagination } from "./Pagination.js";
+
+import { PatientMergeDialog } from '../patient-backup/PatientMergeDialog.js';
+import { reloadPatientForMerge, setPatientMergeActive } from '../patient-backup/vault.js';
+import { isPatientVersionConflict } from '../../imports/patient-backup/patientMerge.js';
 
 const getToday = () => new Date().toISOString().slice(0, 10);
 const MASKED_VALUE = "********";
@@ -522,6 +526,10 @@ export const Patients = ({
   const [changeHistory, setChangeHistory] = useState([]);
   const [editingId, setEditingId] = useState(null);
   const [editingBackupVersion, setEditingBackupVersion] = useState(null);
+  const editingBase = useRef(null);
+  const [patientMerge, setPatientMerge] = useState(null);
+  const [mergeNotice,setMergeNotice] = useState("");
+  useEffect(() => () => setPatientMergeActive(false), []);
   const isGvpReadOnly = isGvp && !canEditPatients;
   const isClosedPatientReadOnly = editingId !== null && CLOSED_PATIENT_STATUSES.includes(
     patients.find((patient) => patient.id === editingId)?.status,
@@ -786,6 +794,7 @@ export const Patients = ({
     return `${getGvpDisplayName(user)}`.toLowerCase().includes(normalizedGvpSearch);
   }).sort(availableFirst);
   const resetForm = () => {
+    editingBase.current = null;setPatientMerge(null);setPatientMergeActive(false);setMergeNotice("");
     setFirstName("");
     setLastName("");
     setAdmissionType("emergency");
@@ -1030,7 +1039,10 @@ export const Patients = ({
       ? await new Promise((resolve, reject) => Meteor.call("hlc.updatePatientPhoneNumbers", editingId, changes, deletionConfirmed, editingBackupVersion, (methodError, result) => methodError ? reject(methodError) : resolve(result)))
       : changes;
     const { __backupVersion, ...savedDetails } = saved;
-    if(__backupVersion!==undefined)setEditingBackupVersion(__backupVersion);
+    if(__backupVersion!==undefined){
+      setEditingBackupVersion(__backupVersion);
+      if(editingBase.current)editingBase.current={...editingBase.current,__backupVersion,details:{...editingBase.current.details,...savedDetails}};
+    }
     setDetails(current => ({ ...current, ...savedDetails }));
   };
 
@@ -1126,11 +1138,20 @@ export const Patients = ({
     };
 
     if (isEditing) {
-      const saved = await setPatients((current) =>
-        current.map((patient) =>
-          patient.id === editingId ? { ...patient, ...savedPatient } : patient,
-        ),
-      );
+      let conflict = false;
+      setPatientMergeActive(true);
+      let saved;
+      try {
+        saved = await setPatients((current) =>
+          current.map((patient) => patient.id === editingId ? { ...patient, ...savedPatient } : patient),
+          { onError: (failure) => {
+            if (!isPatientVersionConflict(failure)) return false;
+            conflict = true;
+            setPatientMerge({ base: structuredClone(editingBase.current), draft: structuredClone(savedPatient) });
+            return true;
+          } },
+        );
+      } finally { if (!conflict) setPatientMergeActive(false); }
       if(saved===false)return false;
       if (statusFilter !== "all" && statusFilter !== savedPatient.status) {
         setStatusFilter("all");
@@ -1208,7 +1229,8 @@ export const Patients = ({
     }
   };
 
-  const populatePatientForm = (patient) => {
+  const populatePatientForm = (patient, base = patient) => {
+    editingBase.current = structuredClone(base);setMergeNotice("");
     setEditingId(patient.id);
     setEditingBackupVersion(patient.__backupVersion);
     setFirstName(patient.firstName);
@@ -1668,6 +1690,15 @@ export const Patients = ({
 
   return (
     <>
+      {patientMerge && <PatientMergeDialog
+        base={patientMerge.base} draft={patientMerge.draft} onReload={reloadPatientForMerge}
+        fieldLabel={getPatientHistoryFieldLabel} formatValue={formatResolvedHistoryValue}
+        onClose={() => {setPatientMerge(null);setPatientMergeActive(false);}}
+        onApply={(merged, latest) => {
+          populatePatientForm({...merged,id:latest.id || latest._id},latest);
+          setPatientMerge(null);setPatientMergeActive(false);
+          setMergeNotice("Scheda aggiornata: le tue modifiche compatibili e le scelte effettuate sono state mantenute. Controlla i dati e premi Salva per condividerli.");
+        }} />}
       <div className="app-content-header patient-page-header">
         <div className="container-fluid">
           <div className="d-flex align-items-center justify-content-between gap-3">
@@ -1801,6 +1832,7 @@ export const Patients = ({
             aria-labelledby="patient-modal-title"
           >
             <section className="card entity-modal-card patient-modal-card">
+              {mergeNotice && <div className="alert alert-success m-3 mb-0" role="status">{mergeNotice}</div>}
               <div className="card-header">
                 <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
                   <h2 className="card-title mb-0" id="patient-modal-title">

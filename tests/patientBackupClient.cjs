@@ -33,6 +33,7 @@ async function setup(t,options={}) {
   const source=(await fs.readFile(path.join(__dirname,'../client/patient-backup/vault.js'),'utf8')).replace(/^import .*;\r?\n/gm,'').replace(/^export \{.*;\r?\n/gm,'').replace(/\bexport /g,'');
   const downloads=[],requests=[];
   function client(account=members[0],cache=new Map(),{legacyProtocol=false}={}) {
+    let commitGate=null;
     let active=account,failCommit=false,loseResponse=false,failDownload=false,importedBatches=0,failImportAt=null,losePasswordResponse=false,failCommand=false,failArchiveDatabase=false;
     const patients=new Collection(),reports=new Collection(),notices=new Collection();
     const rpc=async(name,...args)=>{
@@ -68,6 +69,7 @@ async function setup(t,options={}) {
           return {...snapshot,databasePatients,closedPatientsLoaded:true,allClosedPatients:args[2]===true};
         }
         case 'hlc.patientBackupCommit': {
+          if(commitGate){const gate=commitGate;commitGate=null;gate.started();await gate.wait;}
           if(failCommit){failCommit=false;throw new Error('Offline');}
           let result;try{result=await store.commit(cas,args[0],active._id,new Set(['gvp1']),async entries=>{
             if(failArchiveDatabase){failArchiveDatabase=false;throw new Error('Database archivio non disponibile');}
@@ -118,8 +120,9 @@ async function setup(t,options={}) {
       Meteor,EJSON:{stringify:JSON.stringify,parse:JSON.parse},PatientsCollection:patients,PatientReportDataCollection:reports,PatientNotificationsCollection:notices,
       readDevice:async id=>structuredClone(cache.get(id)),saveDevice:async(id,value)=>cache.set(id,structuredClone(value)),downloadFile:(name,value)=>downloads.push({name,value}),
       crypto:globalThis.crypto,structuredClone,navigator:{storage:{persist:async()=>true}},confirm:()=>true,alert:()=>{},console});
-    vm.runInContext(source+'\nglobalThis.api={begin,initialize,unlock,getState,getGvpCodes,invoke,refresh,exportBackup,restoreBackup,downloadCurrentBackup,inspectBackupFile,importPreparedBackup,cancelBackupImport,changeBackupPassword,revealBackupRecoveryCode,archiveClosedPatients};',context);
-    return {api:context.api,patients,reports,notices,cache,Meteor,failCommit:()=>{failCommit=true;},loseResponse:()=>{loseResponse=true;},failDownload:()=>{failDownload=true;},failImportAfter:n=>{failImportAt=n;},losePasswordResponse:()=>{losePasswordResponse=true;},failNextCommand:()=>{failCommand=true;},failNextArchiveDatabase:()=>{failArchiveDatabase=true;},switchUser:async user=>{active=user;await context.api.begin(user);}};
+    vm.runInContext(source+'\nglobalThis.api={begin,initialize,unlock,getState,getGvpCodes,invoke,refresh,reloadPatientForMerge,setPatientMergeActive,exportBackup,restoreBackup,downloadCurrentBackup,inspectBackupFile,importPreparedBackup,cancelBackupImport,changeBackupPassword,revealBackupRecoveryCode,archiveClosedPatients};',context);
+    return {api:context.api,patients,reports,notices,cache,Meteor,
+      pauseNextCommit:()=>{let started,release;const entered=new Promise(resolve=>started=resolve),wait=new Promise(resolve=>release=resolve);commitGate={started,wait};return {entered,release};},failCommit:()=>{failCommit=true;},loseResponse:()=>{loseResponse=true;},failDownload:()=>{failDownload=true;},failImportAfter:n=>{failImportAt=n;},losePasswordResponse:()=>{losePasswordResponse=true;},failNextCommand:()=>{failCommand=true;},failNextArchiveDatabase:()=>{failArchiveDatabase=true;},switchUser:async user=>{active=user;await context.api.begin(user);}};
   }
   return {client,code,key,store,members,cas,downloads,database,requests};
 }
@@ -550,4 +553,50 @@ test('importing an old file archives concluded cases without reintroducing ident
   assert.equal(dst.database.get('old').firstName,'********');assert.equal(b.reports.data.size,1);
   await b.api.exportBackup();assert.equal(dst.downloads.at(-1).value.records.length,0);
   assert.ok(!JSON.stringify(dst.requests).includes('Nome del vecchio file'));
+});
+
+
+test('patient merge reload: retains disjoint form edits across a stale save and preserves shared notes',async t=>{
+  const {mergePatientDraft}=await import('../imports/patient-backup/patientMerge.js');
+  const f=await setup(t),a=f.client(),b=f.client();
+  for(const c of [a,b]){await c.api.begin(f.members[0]);await c.api.unlock(f.code);}
+  await add(a.api,{id:'merge',firstName:'Nome fittizio',lastName:'Test',presidentId:f.cas,status:'Ricoverato',notes:'Originale',details:{patientPhone:'111'}});
+  await b.api.refresh();
+  const base=await b.api.invoke('getPatientDetails',['merge']),draft={...base,details:{...base.details,patientPhone:'222'}};
+  const first=await a.api.invoke('getPatientDetails',['merge']);await add(a.api,{...first,pathology:'Patologia remota'});
+  await assert.rejects(add(b.api,draft),/Il paziente è stato aggiornato/);
+  assert.equal(b.api.getState().pending,false);
+  const latest=await b.api.reloadPatientForMerge('merge'),merged=mergePatientDraft(base,draft,latest);
+  assert.equal(merged.conflicts.length,0);assert.equal(merged.patient.pathology,'Patologia remota');assert.equal(merged.patient.details.patientPhone,'222');
+  await add(b.api,merged.patient);await a.api.refresh();
+  assert.equal(a.patients.data.get('merge').details.patientPhone,'222');assert.equal(a.patients.data.get('merge').pathology,'Patologia remota');
+});
+test('patient merge reload: atomic simultaneous save keeps encrypted recovery until successful manual merge',async t=>{
+  const {mergePatientDraft}=await import('../imports/patient-backup/patientMerge.js');
+  const f=await setup(t),a=f.client(),b=f.client();
+  for(const c of [a,b]){await c.api.begin(f.members[0]);await c.api.unlock(f.code);}
+  await add(a.api,{id:'race',firstName:'Fittizio',lastName:'Test',presidentId:f.cas,status:'Ricoverato',notes:'Iniziale'});await b.api.refresh();
+  const base=await b.api.invoke('getPatientDetails',['race']),draft={...base,notes:'Locale da mantenere'};
+  const gate=b.pauseNextCommit(),saving=add(b.api,draft),rejected=assert.rejects(saving,error=>error.error==='backup-conflict');
+  await gate.entered;const other=await a.api.invoke('getPatientDetails',['race']);await add(a.api,{...other,pathology:'Remota'});gate.release();await rejected;
+  assert.equal(b.api.getState().phase,'conflict');assert.equal(b.api.getState().pending,true);
+  b.api.setPatientMergeActive(true);assert.equal(b.api.getState().patientMergeActive,true);
+  const latest=await b.api.reloadPatientForMerge('race');
+  assert.equal(b.api.getState().phase,'ready');assert.equal(b.api.getState().pending,false);
+  const device=b.cache.get(f.members[0]._id);assert.equal(device.mergeRecoveries.length,1);assert.ok(!JSON.stringify(device).includes('Locale da mantenere'));
+  await b.api.exportBackup();assert.equal(f.downloads.at(-1).value.mergeRecoveries.length,1);
+  const merged=mergePatientDraft(base,draft,latest);assert.equal(merged.conflicts.length,0);await add(b.api,merged.patient);
+  assert.equal(b.cache.get(f.members[0]._id).mergeRecoveries.length,0);await a.api.refresh();assert.equal(a.patients.data.get('race').notes,draft.notes);assert.equal(a.patients.data.get('race').pathology,'Remota');
+});
+test('patient merge reload: a second remote edit blocks stale merged data again',async t=>{
+  const f=await setup(t),a=f.client(),b=f.client();for(const c of [a,b]){await c.api.begin(f.members[0]);await c.api.unlock(f.code);}
+  await add(a.api,{id:'again',firstName:'Fittizio',lastName:'Test',presidentId:f.cas,status:'Ricoverato'});await b.api.refresh();
+  const latest=await b.api.reloadPatientForMerge('again');const other=await a.api.invoke('getPatientDetails',['again']);await add(a.api,{...other,notes:'Modifica successiva'});
+  await assert.rejects(add(b.api,{...latest,pathology:'Locale'}),/Il paziente è stato aggiornato/);await a.api.refresh();assert.equal(a.patients.data.get('again').notes,'Modifica successiva');
+});
+test('patient merge reload: refuses concluded patients and GVP editing',async t=>{
+  const f=await setup(t),a=f.client();await a.api.begin(f.members[0]);await a.api.unlock(f.code);
+  await add(a.api,{id:'closed-merge',firstName:'Fittizio',lastName:'Test',presidentId:f.cas,status:'Dimesso',gvpIds:['gvp1']});
+  await assert.rejects(a.api.reloadPatientForMerge('closed-merge'),/concluso|archiviato/);
+  const g=f.client(f.members[2]);await g.api.begin(f.members[2]);await g.api.unlock(f.code);await assert.rejects(g.api.reloadPatientForMerge('closed-merge'),/Riapri il backup/);
 });

@@ -17,7 +17,7 @@ export function PatientBackups() {
   const isGvp=account?.profile?.role==='GVP';
   const sharedArchive=current.status?.archiveMode==='cas';
   const ready=current.phase==='ready',loading=['loading','idle'].includes(current.phase);
-  const visible=!!account && account.profile?.role!=='Admin' && (!acknowledged || panel || !ready);
+  const visible=!current.patientMergeActive && !!account && account.profile?.role!=='Admin' && (!acknowledged || panel || !ready);
   const identity=account?[account._id,account.profile?.role,account.profile?.presidentId,account.profile?.associationId].join(':'):'';
   useEffect(()=>{
     setAcknowledged(false);setPanel(false);setCode('');setNewCode('');setCodeSaved(false);setError('');
