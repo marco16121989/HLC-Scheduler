@@ -47,7 +47,6 @@ export function PatientBackups() {
   if(!account || account.profile?.role==='Admin')return null;
   const run=async fn=>{setError('');setBusy(true);try{await fn();}catch(e){setError(e.reason || e.message);}finally{setBusy(false);}};
   return <>
-    {acknowledged && ready && <button className="btn btn-outline-primary btn-sm patient-backup-trigger" onClick={()=>setPanel(true)}>Backup pazienti</button>}
     {visible && <div className="patient-backup-overlay"><section ref={dialog} tabIndex={-1} className="patient-backup-dialog" role="dialog" aria-modal="true" aria-labelledby="patient-backup-title" aria-busy={loading || busy}>
       <header><span className="patient-backup-eyebrow">Archivio condiviso del CAS</span><h2 id="patient-backup-title">{loading?'Caricamento backup pazienti':ready?'Backup pazienti caricato':'Backup pazienti'}</h2></header>
       {(error || current.message) && <p role={error?'alert':'status'}>{error || current.message}</p>}

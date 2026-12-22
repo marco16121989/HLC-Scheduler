@@ -17,8 +17,8 @@ import {
 import { PaginationControls, usePagination } from "./Pagination.js";
 
 import { PatientMergeDialog } from '../patient-backup/PatientMergeDialog.js';
-import { reloadPatientForMerge, setPatientMergeActive } from '../patient-backup/vault.js';
-import { isPatientVersionConflict } from '../../imports/patient-backup/patientMerge.js';
+import { reloadPatientForMerge, setPatientMergeActive, withPatientSaving } from '../patient-backup/vault.js';
+import { savePatientWithMerge } from '../../imports/patient-backup/savePatientWithMerge.js';
 
 const getToday = () => new Date().toISOString().slice(0, 10);
 const MASKED_VALUE = "********";
@@ -1131,7 +1131,7 @@ export const Patients = ({
       presidentId,
     };
 
-    const savedPatient = {
+    let savedPatient = {
       id: editingId || crypto.randomUUID(),
       ...(editingId ? { __backupVersion: editingBackupVersion } : {}),
       ...patientData,
@@ -1142,16 +1142,39 @@ export const Patients = ({
       setPatientMergeActive(true);
       let saved;
       try {
-        saved = await setPatients((current) =>
-          current.map((patient) => patient.id === editingId ? { ...patient, ...savedPatient } : patient),
-          { onError: (failure) => {
-            if (!isPatientVersionConflict(failure)) return false;
-            conflict = true;
-            setPatientMerge({ base: structuredClone(editingBase.current), draft: structuredClone(savedPatient) });
-            return true;
-          } },
-        );
+        saved = await withPatientSaving((checkSession) => savePatientWithMerge({
+          checkSession,
+          base: editingBase.current, draft: savedPatient,
+          save: async (candidate) => {
+            let failure;
+            const result = await setPatients((current) =>
+              current.map((patient) => patient.id === editingId ? { ...patient, ...candidate } : patient),
+              { onError: (error) => {failure=error;return true;} },
+            );
+            if(result===false)throw failure || new Error("Impossibile salvare il paziente.");
+          },
+          reload: reloadPatientForMerge,
+          validate: (candidate) => {
+            const nextDetails=candidate.details || {};
+            if([[nextDetails.visitingHoursFrom,nextDetails.visitingHoursTo],[nextDetails.visitingHoursSecondFrom,nextDetails.visitingHoursSecondTo]]
+              .some(([from,to])=>(from || to) && (!from || !to || from>=to)))
+              throw new Error("Controlla gli orari visita risultanti dall’unione: l’orario finale deve essere successivo a quello iniziale.");
+            if(!preparePatientPhoneContacts(nextDetails.phoneContacts).valid)
+              throw new Error("Completa nome e numero dei contatti prima di salvare la scheda unita.");
+            if(!candidate.firstName?.trim() || !candidate.lastName?.trim() || !candidate.pathology?.trim() || !candidate.admissionDate)
+              throw new Error("Completa nome, cognome, patologia e data di ingresso prima di salvare.");
+            if(candidate.status==="Trasferito" && !candidate.transferNotes?.trim())
+              throw new Error("Indica dove è stato trasferito il paziente.");
+          },
+          onConflict: (comparison) => {conflict=true;setPatientMerge(comparison);},
+        }));
+      } catch(failure) {
+        if(failure.mergedPatient)populatePatientForm(failure.mergedPatient,failure.mergeBase);
+        setError(failure.reason || failure.message || "Impossibile salvare il paziente. Le tue modifiche sono conservate.");
+        setActiveTab("main");
+        return false;
       } finally { if (!conflict) setPatientMergeActive(false); }
+      if(saved!==false)savedPatient=saved;
       if(saved===false)return false;
       if (statusFilter !== "all" && statusFilter !== savedPatient.status) {
         setStatusFilter("all");
@@ -1691,7 +1714,7 @@ export const Patients = ({
   return (
     <>
       {patientMerge && <PatientMergeDialog
-        base={patientMerge.base} draft={patientMerge.draft} onReload={reloadPatientForMerge}
+        base={patientMerge.base} draft={patientMerge.draft} initialRemote={patientMerge.remote} onReload={reloadPatientForMerge}
         fieldLabel={getPatientHistoryFieldLabel} formatValue={formatResolvedHistoryValue}
         onClose={() => {setPatientMerge(null);setPatientMergeActive(false);}}
         onApply={(merged, latest) => {

@@ -1,6 +1,8 @@
 # Verifica del flusso backup pazienti
 
-Esito finale: **165 test automatici superati, 0 fallimenti**: 151 regressioni e 14 verifiche del deposito su MongoDB reale isolato. Le **9 verifiche Web Crypto/IndexedDB nel browser reale** del collaudo precedente restano documentate qui sotto. Il nuovo modal di salvataggio è stato inoltre verificato in un'anteprima isolata nel browser, con il componente React e il CSS effettivi: apertura, blocco di Escape, centratura su mobile, chiusura automatica, ripristino del focus e dello scorrimento. Questa anteprima usa un salvataggio simulato e non si collega al gestionale.
+Ultimo collaudo dell’unione automatica: **176 test automatici superati, 0 fallimenti**, inclusa la compilazione client/server.
+
+Collaudo precedente del deposito MongoDB: **165 test automatici superati, 0 fallimenti**: 151 regressioni e 14 verifiche del deposito su MongoDB reale isolato. Le **9 verifiche Web Crypto/IndexedDB nel browser reale** del collaudo precedente restano documentate qui sotto. Il nuovo modal di salvataggio è stato inoltre verificato in un'anteprima isolata nel browser, con il componente React e il CSS effettivi: apertura, blocco di Escape, centratura su mobile, chiusura automatica, ripristino del focus e dello scorrimento. Questa anteprima usa un salvataggio simulato e non si collega al gestionale.
 
 ## Metodo
 
@@ -36,7 +38,7 @@ Comando ripetibile: `node tests/runPatientBackupAudit.cjs`. La suite comprende l
 | Cambio account durante un trasferimento | Nessun invio dei pazienti del vecchio CAS al nuovo CAS |
 | Cambio ruolo o autorizzazione | Svuotamento delle vecchie viste e nuova autenticazione del flusso |
 | Cambio CAS con modifiche non inviate | Blocco della sostituzione della copia precedente, senza cancellare la coda |
-| Due dispositivi modificano lo stesso caso | Modal di confronto con ricaricamento esplicito, conservazione dei campi compatibili, scelta obbligatoria sui valori concorrenti e sui gruppi collegati, salvataggio manuale. Test sia su schede obsolete sia su collisioni atomiche; un ulteriore aggiornamento torna a bloccare la versione obsoleta. Recupero locale cifrato conservato fino alla conferma del salvataggio. |
+| Due dispositivi modificano lo stesso caso | Unione e salvataggio automatici dei campi diversi, senza richieste di ricaricamento. Modal già pronto per la scelta solo sui dati realmente concorrenti, conservando gli altri valori compatibili. Test su schede obsolete, collisioni atomiche, ulteriori aggiornamenti durante il tentativo e limite di ripetizione. Gli aggiornamenti remoti non diventano modifiche locali nei tentativi successivi. Finestra di caricamento continua durante il flusso; uscita sicura su cambio sessione, errore di rete o dati uniti non validi. Recupero locale cifrato conservato fino alla conferma del salvataggio. |
 | Chiusura annullata | Backup e database invariati |
 | Dimissione, decesso, trasferimento esterno | Tre campi sostituiti da asterischi, altri dati conservati nel DB, report mantenuti |
 | Follow-up e trasferimento interno | Permanenza nel backup completo fino all’effettiva regola di mascheramento |

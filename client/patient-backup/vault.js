@@ -508,7 +508,15 @@ export async function migrate() {
 }
 export function setPatientMergeActive(active) {patientMergeActive=!!active;emit();}
 
-// Reload only on request. A rejected encrypted write is kept separately for
+// Keep the loading dialog open across reloads and automatic merge retries.
+export async function withPatientSaving(operation) {
+  const session=generation;const owner=sessionContext();owner.check();
+  savingCount++;emit();
+  try {const result=await operation(owner.check);owner.check();return result;}
+  finally {if(session===generation){savingCount=Math.max(0,savingCount-1);emit();}}
+}
+
+// Load the latest shared copy for automatic or manual merge. A rejected write stays in
 // recovery, never retried over the newly loaded shared version.
 export async function reloadPatientForMerge(id) {
   return exclusive(async()=>{

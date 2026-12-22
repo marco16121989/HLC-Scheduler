@@ -23,8 +23,8 @@ function normalized(patient,path) {
   return value ?? '';
 }
 const linked = [
-  {id:'clinical-status',label:'Stato, dimissione e follow up',paths:['status','followUpEnabled','transferNotes','dischargeDate']},
-  {id:'assignment',label:'Reparto e assegnazioni',paths:['details.departmentId','details.hospitalName','details.hospitalDepartment','departmentHistory','doctorId','recommendedDoctorIds','casId','casIds']},
+  // Primary IDs and their legacy array representation describe the same datum.
+  {id:'cas-assignment',label:'CAS assegnati',paths:['casId','casIds']},
   {id:'gvp-assignment',label:'GVP assegnati',paths:['gvpId','gvpIds']},
 ];
 export function mergePatientDraft(base,draft,remote,choices={}) {
@@ -44,7 +44,9 @@ export function mergePatientDraft(base,draft,remote,choices={}) {
     if(!localChanged)continue;
     const collision=remoteChanged && active.some(path=>changed(draft,remote,path));
     if(collision)conflicts.push({...group,paths:active,local:Object.fromEntries(active.map(path=>[path,read(draft,path)])),remote:Object.fromEntries(active.map(path=>[path,read(remote,path)]))});
-    if(!collision || choices[group.id]==='local')for(const path of active)write(result,path,read(draft,path));
+    if(!collision || choices[group.id]==='local')for(const path of active) {
+      if(collision || changed(base,draft,path))write(result,path,read(draft,path));
+    }
   }
   return {patient:result,conflicts,unresolved:conflicts.filter(conflict=>!['local','remote'].includes(choices[conflict.id]))};
 }

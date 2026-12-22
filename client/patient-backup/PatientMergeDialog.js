@@ -3,9 +3,9 @@ import { createPortal } from 'react-dom';
 import { mergePatientDraft } from '../../imports/patient-backup/patientMerge.js';
 import './PatientMergeDialog.css';
 
-export function PatientMergeDialog({ base, draft, onReload, onApply, onClose, fieldLabel, formatValue }) {
+export function PatientMergeDialog({ base, draft, initialRemote = null, onReload, onApply, onClose, fieldLabel, formatValue }) {
   const dialog=useRef(null);
-  const [remote,setRemote]=useState(null),[choices,setChoices]=useState({}),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+  const [remote,setRemote]=useState(initialRemote),[choices,setChoices]=useState({}),[error,setError]=useState(''),[busy,setBusy]=useState(false);
   useEffect(()=>{
     const element=dialog.current,previous=document.activeElement,overflow=document.body.style.overflow;
     document.body.style.overflow='hidden';element.showModal();
@@ -28,11 +28,11 @@ export function PatientMergeDialog({ base, draft, onReload, onApply, onClose, fi
   return createPortal(<dialog ref={dialog} className="patient-merge-dialog" aria-modal="true" aria-labelledby="patient-merge-title" aria-describedby="patient-merge-description" aria-busy={busy} onCancel={event=>{event.preventDefault();if(!busy)onClose();}}>
     <header><span className="patient-merge-eyebrow">Archivio condiviso del CAS</span><h2 id="patient-merge-title">Il paziente è stato aggiornato</h2></header>
     <div className="patient-merge-body">
-      <p id="patient-merge-description">Un altro operatore ha salvato una versione più recente. Ricarica il paziente per unire gli aggiornamenti alle tue modifiche.</p>
+      <p id="patient-merge-description">{preview?'Alcuni dati sono stati modificati da entrambi. Scegli quali valori conservare; gli aggiornamenti compatibili verranno uniti.':'Un altro operatore ha salvato una versione più recente. Ricarica il paziente per unire gli aggiornamenti alle tue modifiche.'}</p>
       <div className="patient-merge-preserved"><strong>Le tue modifiche restano nella scheda.</strong><span>I campi compatibili vengono mantenuti. Se un campo è stato modificato da entrambi, potrai scegliere quale valore conservare prima di salvare.</span></div>
       {busy && <p role="status" className="mt-3">Caricamento della versione più recente…</p>}
       {error && <div className="alert alert-danger mt-3" role="alert">{error}</div>}
-      {preview && <section className="patient-merge-conflicts"><h3>Scegli i dati da conservare</h3><p>Le informazioni collegate sono raggruppate per mantenere coerente la scheda. Gli altri tuoi dati sono già stati mantenuti.</p>
+      {preview && <section className="patient-merge-conflicts"><h3>Scegli i dati da conservare</h3><p>Qui trovi solo i dati in conflitto. Le assegnazioni sono mostrate insieme alle loro informazioni collegate.</p>
         {preview.conflicts.map(conflict=><fieldset key={conflict.id}><legend>{conflict.label || fieldLabel(conflict.id)}</legend>
           {['local','remote'].map(source=><label key={source} className={choices[conflict.id]===source?'selected':''}>
             <span className="patient-merge-option"><input type="radio" name={'patient-merge-'+conflict.id} checked={choices[conflict.id]===source} onChange={()=>setChoices(current=>({...current,[conflict.id]:source}))}/><strong>{source==='local'?'La tua modifica':'Ultima versione condivisa'}</strong></span>

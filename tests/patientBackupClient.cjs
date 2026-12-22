@@ -120,7 +120,7 @@ async function setup(t,options={}) {
       Meteor,EJSON:{stringify:JSON.stringify,parse:JSON.parse},PatientsCollection:patients,PatientReportDataCollection:reports,PatientNotificationsCollection:notices,
       readDevice:async id=>structuredClone(cache.get(id)),saveDevice:async(id,value)=>cache.set(id,structuredClone(value)),downloadFile:(name,value)=>downloads.push({name,value}),
       crypto:globalThis.crypto,structuredClone,navigator:{storage:{persist:async()=>true}},confirm:()=>true,alert:()=>{},console});
-    vm.runInContext(source+'\nglobalThis.api={begin,initialize,unlock,getState,getGvpCodes,invoke,refresh,reloadPatientForMerge,setPatientMergeActive,exportBackup,restoreBackup,downloadCurrentBackup,inspectBackupFile,importPreparedBackup,cancelBackupImport,changeBackupPassword,revealBackupRecoveryCode,archiveClosedPatients};',context);
+    vm.runInContext(source+'\nglobalThis.api={begin,initialize,unlock,getState,getGvpCodes,invoke,refresh,reloadPatientForMerge,setPatientMergeActive,withPatientSaving,exportBackup,restoreBackup,downloadCurrentBackup,inspectBackupFile,importPreparedBackup,cancelBackupImport,changeBackupPassword,revealBackupRecoveryCode,archiveClosedPatients};',context);
     return {api:context.api,patients,reports,notices,cache,Meteor,
       pauseNextCommit:()=>{let started,release;const entered=new Promise(resolve=>started=resolve),wait=new Promise(resolve=>release=resolve);commitGate={started,wait};return {entered,release};},failCommit:()=>{failCommit=true;},loseResponse:()=>{loseResponse=true;},failDownload:()=>{failDownload=true;},failImportAfter:n=>{failImportAt=n;},losePasswordResponse:()=>{losePasswordResponse=true;},failNextCommand:()=>{failCommand=true;},failNextArchiveDatabase:()=>{failArchiveDatabase=true;},switchUser:async user=>{active=user;await context.api.begin(user);}};
   }
@@ -599,4 +599,57 @@ test('patient merge reload: refuses concluded patients and GVP editing',async t=
   await add(a.api,{id:'closed-merge',firstName:'Fittizio',lastName:'Test',presidentId:f.cas,status:'Dimesso',gvpIds:['gvp1']});
   await assert.rejects(a.api.reloadPatientForMerge('closed-merge'),/concluso|archiviato/);
   const g=f.client(f.members[2]);await g.api.begin(f.members[2]);await g.api.unlock(f.code);await assert.rejects(g.api.reloadPatientForMerge('closed-merge'),/Riapri il backup/);
+});
+
+
+test('automatic patient merge: stale form saves the union to a new encrypted backup with no modal',async t=>{
+  const {savePatientWithMerge}=await import('../imports/patient-backup/savePatientWithMerge.js');
+  const f=await setup(t),a=f.client(),b=f.client();for(const c of [a,b]){await c.api.begin(f.members[0]);await c.api.unlock(f.code);}
+  await add(a.api,{id:'auto',firstName:'Nome fittizio',lastName:'Test',presidentId:f.cas,status:'Ricoverato',notes:'Originale',details:{patientPhone:'111'}});await b.api.refresh();
+  const base=await b.api.invoke('getPatientDetails',['auto']),draft={...base,details:{...base.details,patientPhone:'222'}};
+  const other=await a.api.invoke('getPatientDetails',['auto']);await add(a.api,{...other,notes:'Nota remota'});
+  let attempts=0,reloads=0,dialogs=0;
+  const saved=await b.api.withPatientSaving(()=>savePatientWithMerge({base,draft,save:async candidate=>{attempts++;assert.equal(b.api.getState().saving,true);await add(b.api,candidate);},reload:async id=>{reloads++;assert.equal(b.api.getState().saving,true);return b.api.reloadPatientForMerge(id);},onConflict:()=>dialogs++}));
+  assert.equal(attempts,2);assert.equal(reloads,1);assert.equal(dialogs,0);assert.equal(b.api.getState().saving,false);assert.equal(saved.notes,'Nota remota');
+  await a.api.refresh();const final=a.patients.data.get('auto');assert.equal(final.notes,'Nota remota');assert.equal(final.details.patientPhone,'222');assert.equal(final.__backupVersion,3);
+  assert.ok(final.changeHistory.some(entry=>entry.field==='notes'));assert.ok(final.changeHistory.some(entry=>entry.field==='details.patientPhone'));
+  assert.ok(!JSON.stringify(await f.store.read(f.cas)).includes('Nota remota'));
+});
+test('automatic patient merge: simultaneous independent writes retry without dropping encrypted recovery or asking reload',async t=>{
+  const {savePatientWithMerge}=await import('../imports/patient-backup/savePatientWithMerge.js');
+  const f=await setup(t),a=f.client(),b=f.client();for(const c of [a,b]){await c.api.begin(f.members[0]);await c.api.unlock(f.code);}
+  await add(a.api,{id:'auto-race',firstName:'Fittizio',lastName:'Test',presidentId:f.cas,status:'Ricoverato',notes:'Originale'});await b.api.refresh();
+  const base=await b.api.invoke('getPatientDetails',['auto-race']),draft={...base,pathology:'Patologia locale'},gate=b.pauseNextCommit();let dialogs=0;
+  const saving=b.api.withPatientSaving(()=>savePatientWithMerge({base,draft,save:candidate=>add(b.api,candidate),reload:id=>b.api.reloadPatientForMerge(id),onConflict:()=>dialogs++}));
+  await gate.entered;const other=await a.api.invoke('getPatientDetails',['auto-race']);await add(a.api,{...other,notes:'Nota remota'});gate.release();await saving;
+  assert.equal(dialogs,0);assert.equal(b.api.getState().phase,'ready');assert.equal(b.api.getState().pending,false);assert.equal(b.api.getState().saving,false);assert.equal(b.cache.get(f.members[0]._id).mergeRecoveries.length,0);
+  await a.api.refresh();assert.equal(a.patients.data.get('auto-race').pathology,'Patologia locale');assert.equal(a.patients.data.get('auto-race').notes,'Nota remota');
+});
+test('automatic patient merge: a further concurrent remote edit is not treated as a local edit',async t=>{
+  const {savePatientWithMerge}=await import('../imports/patient-backup/savePatientWithMerge.js');
+  const f=await setup(t),a=f.client(),b=f.client();for(const c of [a,b]){await c.api.begin(f.members[0]);await c.api.unlock(f.code);}
+  await add(a.api,{id:'auto-again',firstName:'Fittizio',lastName:'Test',presidentId:f.cas,status:'Ricoverato',notes:'Originale'});await b.api.refresh();
+  const base=await b.api.invoke('getPatientDetails',['auto-again']),draft={...base,pathology:'Locale'};
+  await add(a.api,{...await a.api.invoke('getPatientDetails',['auto-again']),notes:'Remota 1'});let attempts=0;
+  await savePatientWithMerge({base,draft,save:async candidate=>{attempts++;if(attempts===2)await add(a.api,{...await a.api.invoke('getPatientDetails',['auto-again']),notes:'Remota 2'});return add(b.api,candidate);},reload:id=>b.api.reloadPatientForMerge(id),onConflict:()=>assert.fail('Independent edits must not open modal')});
+  assert.equal(attempts,3);await a.api.refresh();assert.equal(a.patients.data.get('auto-again').notes,'Remota 2');assert.equal(a.patients.data.get('auto-again').pathology,'Locale');
+});
+test('automatic patient merge: truly overlapping field opens choices without writing over the latest backup',async t=>{
+  const {savePatientWithMerge}=await import('../imports/patient-backup/savePatientWithMerge.js');
+  const f=await setup(t),a=f.client(),b=f.client();for(const c of [a,b]){await c.api.begin(f.members[0]);await c.api.unlock(f.code);}
+  await add(a.api,{id:'auto-overlap',firstName:'Fittizio',lastName:'Test',presidentId:f.cas,status:'Ricoverato',notes:'Originale'});await b.api.refresh();
+  const base=await b.api.invoke('getPatientDetails',['auto-overlap']),draft={...base,notes:'Locale',pathology:'Patologia locale'};
+  await add(a.api,{...await a.api.invoke('getPatientDetails',['auto-overlap']),notes:'Remota'});const revision=(await f.store.read(f.cas)).revision;let comparison;
+  const result=await b.api.withPatientSaving(()=>savePatientWithMerge({base,draft,save:candidate=>add(b.api,candidate),reload:id=>b.api.reloadPatientForMerge(id),onConflict:value=>comparison=value}));
+  assert.equal(result,false);assert.equal(comparison.remote.notes,'Remota');assert.equal(comparison.draft.notes,'Locale');assert.equal(comparison.draft.pathology,'Patologia locale');assert.equal((await f.store.read(f.cas)).revision,revision);assert.equal(b.api.getState().saving,false);
+});
+
+
+test('automatic patient merge: failed network write keeps encrypted outbox and closes loading without retry or modal',async t=>{
+  const {savePatientWithMerge}=await import('../imports/patient-backup/savePatientWithMerge.js');
+  const f=await setup(t),a=f.client();await a.api.begin(f.members[0]);await a.api.unlock(f.code);
+  await add(a.api,{id:'auto-offline',firstName:'Fittizio',lastName:'Test',presidentId:f.cas,status:'Ricoverato',notes:'Originale'});
+  const base=await a.api.invoke('getPatientDetails',['auto-offline']),draft={...base,notes:'Da conservare'};a.failCommit();let attempts=0;
+  await assert.rejects(a.api.withPatientSaving(checkSession=>savePatientWithMerge({base,draft,checkSession,save:async candidate=>{attempts++;return add(a.api,candidate);},reload:()=>assert.fail('Offline must not reload'),onConflict:()=>assert.fail('Offline must not open conflict')})),/Offline/);
+  assert.equal(attempts,1);assert.equal(a.api.getState().pending,true);assert.equal(a.api.getState().saving,false);assert.equal(draft.notes,'Da conservare');assert.ok(!JSON.stringify(a.cache.get(f.members[0]._id)).includes('Da conservare'));
 });

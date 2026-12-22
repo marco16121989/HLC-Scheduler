@@ -6,7 +6,6 @@
 .patient-backup-dialog label.form-label { display:block; }
 .patient-backup-dialog details { margin:20px 0; }
 .patient-backup-dialog details input { margin:6px 0 16px; }
-.patient-backup-trigger { position:fixed; bottom:20px; right:20px; z-index:1020; background:var(--bs-body-bg,#fff); }
 .patient-backup-progress { height:6px; overflow:hidden; background:var(--bs-secondary-bg,#eee); border-radius:4px; margin-bottom:18px; }
 .patient-backup-progress span { display:block; width:35%; height:100%; background:var(--bs-primary,#0d6efd); animation:patient-backup-loading 1.5s ease-in-out infinite alternate; }
 @keyframes patient-backup-loading { from { transform:translateX(-100%); } to { transform:translateX(300%); } }
