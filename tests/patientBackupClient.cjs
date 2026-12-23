@@ -94,7 +94,7 @@ async function setup(t,options={}) {
           return {completed};
         }
         case 'hlc.patientBackupImport': {
-          if(role!=='Presidente' && !(role==='CAS' && active.profile.isSecretary===true))throw new Error('Non autorizzato');
+          if(role!=='Presidente')throw new Error('Non autorizzato');
           assert.ok(args[0].every(r=>r.expectedVersion===0));
           if(failImportAt===importedBatches){failImportAt=null;throw new Error('Rete interrotta');}
           try{await store.commit(cas,{records:args[0],archives:args[1] || []},active._id,new Set(['gvp1']),async entries=>{
@@ -105,7 +105,7 @@ async function setup(t,options={}) {
         }
         case 'hlc.patientBackupDownload':
           if(failDownload)throw new Error('Download non disponibile');
-          if(role!=='Presidente' && !(role==='CAS' && active.profile.isSecretary===true))throw new Error('Non autorizzato');
+          if(!['Presidente','CAS'].includes(role))throw new Error('Non autorizzato');
           {const snapshot=store.snapshot(state,role,active._id,0);return {format:'hlc-patient-backup',casId:cas,createdAt:new Date().toISOString(),...snapshot,
             records:snapshot.records.filter(record=>!record.archived),retiredIds:snapshot.records.filter(record=>record.archived).map(record=>record.id)};}
         case 'hlc.patientBackupExport': {
@@ -247,7 +247,7 @@ test('President startup recovers a legacy database copy before opening the appli
   await cas.api.refresh();assert.equal(cas.api.getState().phase,'ready');
 });
 test('Backup page download reads the latest server version without synchronizing or changing data',async t=>{
-  const f=await setup(t);f.members[1].profile.isSecretary=true;
+  const f=await setup(t);
   const a=f.client(),b=f.client(f.members[1]);await a.api.begin(f.members[0]);await a.api.unlock(f.code);
   await add(a.api,{id:'p1',firstName:'Prima versione',presidentId:f.cas,status:'Ricoverato',casIds:[],gvpIds:[]});
   await b.api.begin(f.members[1]);await b.api.unlock(f.code);
@@ -275,9 +275,9 @@ async function sourceBackup(t,count=2) {
   await client.api.invoke('applyPatientChanges',[{upserts:Array.from({length:count},(_,i)=>({id:'patient'+i,firstName:'Copia '+i,presidentId:f.cas,status:'Ricoverato',casIds:[],gvpIds:[]})),removedIds:[]}]);
   await client.api.downloadCurrentBackup();return {...f,client,backup:f.downloads.at(-1).value};
 }
-test('backup preview is read only; Secretary confirmation adds missing patients without overwrites',async t=>{
-  const src=await sourceBackup(t),dst=await setup(t,{code:src.code});dst.members[1].profile.isSecretary=true;
-  const client=dst.client(dst.members[1]);await client.api.begin(dst.members[1]);await client.api.unlock(dst.code);
+test('backup preview is read only; President confirmation adds missing patients without overwrites',async t=>{
+  const src=await sourceBackup(t),dst=await setup(t,{code:src.code});
+  const client=dst.client();await client.api.begin(dst.members[0]);await client.api.unlock(dst.code);
   await add(client.api,{id:'patient0',firstName:'Versione attuale',presidentId:dst.cas,status:'Ricoverato',casIds:[],gvpIds:[]});
   const before=JSON.stringify(await dst.store.read(dst.cas)),preview=await client.api.inspectBackupFile(backupFile(src.backup));
   assert.equal(preview.newCount,1);assert.equal(preview.existingCount,1);assert.equal(JSON.stringify(await dst.store.read(dst.cas)),before);
@@ -675,4 +675,16 @@ test('connected device notices a removed archive, hides stale patients and retur
   await add(a.api,{id:'old-visible',firstName:'Fittizio',lastName:'Test',presidentId:f.cas,status:'Ricoverato'});assert.equal(a.patients.data.size,1);
   const read=f.store.read;f.store.read=async()=>null;
   await a.api.refresh();assert.equal(a.api.getState().phase,'initialize');assert.equal(a.patients.data.size,0);f.store.read=read;
+});
+
+
+test('all CAS can download the archive but cannot inspect or import backup files, including Secretary',async t=>{
+ const f=await setup(t),president=f.client();await president.api.begin(f.members[0]);await president.api.unlock(f.code);
+ await add(president.api,{id:'cas-download',firstName:'Fittizio',lastName:'Test',presidentId:f.cas,status:'Ricoverato'});
+ for(const isSecretary of [false,true]){
+  const account={...f.members[1],profile:{...f.members[1].profile,isSecretary}},client=f.client(account);await client.api.begin(account);await client.api.unlock(f.code);
+  assert.equal((await client.api.downloadCurrentBackup()).patientCount,1);
+  let read=false;await assert.rejects(client.api.inspectBackupFile({text:async()=>{read=true;return '{}';}}),/riservato al Presidente/);assert.equal(read,false);
+  await assert.rejects(client.api.importPreparedBackup('forged-ticket'),/riservato al Presidente/);
+ }
 });

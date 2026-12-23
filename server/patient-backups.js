@@ -197,7 +197,7 @@ export function registerPatientBackups({PatientsCollection, NotificationsCollect
     }),
     'hlc.patientBackupImport':wrap(async function(records,archives=[]) {
       const {cas,role,user}=await actor(this,true);
-      if(!getPagePermission({...user.profile},'backups').edit)throw new Meteor.Error('not-authorized','Il caricamento dei backup è riservato al Presidente e al Segretario autorizzati a modificare i pazienti.');
+      if(!getPagePermission({...user.profile},'backups').edit)throw new Meteor.Error('not-authorized','Il caricamento dei backup è riservato al Presidente autorizzato a modificare i pazienti.');
       if(!(await storage().read(cas))?.migrated)throw new Meteor.Error('backup-not-ready','Completa il primo backup prima di caricare una copia.');
       if(!Array.isArray(records) || !Array.isArray(archives) || !records.length && !archives.length || records.length+archives.length>50 ||
         [...records,...archives].some(record=>!record || record.expectedVersion!==0) || archives.some(entry=>entry.deleted))throw new Meteor.Error('invalid-backup-import','Il caricamento può aggiungere soltanto schede mancanti.');
@@ -207,7 +207,7 @@ export function registerPatientBackups({PatientsCollection, NotificationsCollect
     }),
     'hlc.patientBackupDownload':wrap(async function() {
       const {cas,role,user}=await actor(this);
-      if(!getPagePermission({...user.profile},'backups').view)throw new Meteor.Error('not-authorized','Il download dei backup è riservato al Presidente e al Segretario del CAS.');
+      if(!getPagePermission({...user.profile},'backups').view)throw new Meteor.Error('not-authorized','Il download dei backup è riservato al Presidente e agli utenti CAS.');
       const state=await storage().read(cas);
       if(!state?.migrated)throw new Meteor.Error('backup-not-ready','Completa il primo backup prima di scaricare una copia aggiornata.');
       return {format:'hlc-patient-backup',schema:1,casId:cas,createdAt:new Date().toISOString(),...fileSnapshot(state,role,user._id)};

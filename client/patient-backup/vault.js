@@ -625,7 +625,7 @@ export async function downloadCurrentBackup() {
 function requireBackupImport() {
   const account=Meteor.user(),profile=account?.profile;
   if(!key || state.phase!=='ready' || !status?.canWrite || account?._id!==user?._id ||
-    !(profile?.role==='Presidente' || (profile?.role==='CAS' && profile.isSecretary===true)))throw new Error('Il caricamento è disponibile al Presidente e al Segretario autorizzati, dopo l’apertura dell’archivio.');
+    profile?.role!=='Presidente')throw new Error('Il caricamento è riservato al Presidente autorizzato, dopo l’apertura dell’archivio.');
   if(device.pending || device.gvpPending)throw new Error('Completa le modifiche in attesa di salvataggio prima di caricare il backup.');
 }
 export async function inspectBackupFile(file) {

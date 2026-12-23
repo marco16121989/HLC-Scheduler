@@ -184,15 +184,15 @@ test('all legacy patient write/read methods are blocked on the server',async t=>
   for(const name of ['hlc.replaceRecords','hlc.applyRecordChanges'])assert.throws(()=>methods[name]('patients'),{error:'patient-device-required'});
   assert.equal(executed,false);methods['hlc.other']();assert.equal(executed,true);
 });
-test('updated downloads are restricted to President and Secretary and never write database or archive',async t=>{
+test('President and all CAS can download without writing database or archive',async t=>{
   const f=await setup(t);await f.call('pres1','Initialize',f.box,f.box);
   await assert.rejects(f.call('pres1','Download'),{error:'backup-not-ready'});
   await f.call('pres1','Commit',{records:[{id:'p1',expectedVersion:0,box:f.box,views:{}}]});
   await f.store().markMigrated('pres1',['p1'],true);
   await f.call('pres1','Commit',{records:[{id:'p1',expectedVersion:1,box:f.box,views:{}}]});
   const archiveBefore=JSON.stringify(await f.store().read('pres1')),patientsBefore=structuredClone(f.patients.records),notificationsBefore=structuredClone(f.notifications.records);
-  for(const user of ['cas1','gvp1','gvp-secretary','admin','disabled',null])await assert.rejects(f.call(user,'Download'),{error:'not-authorized'});
-  for(const user of ['pres1','secretary']){
+  for(const user of ['gvp1','gvp-secretary','admin','disabled',null])await assert.rejects(f.call(user,'Download'),{error:'not-authorized'});
+  for(const user of ['pres1','cas1','secretary']){
     const backup=await f.call(user,'Download');
     assert.equal(backup.format,'hlc-patient-backup');assert.equal(backup.casId,'pres1');assert.equal(backup.records[0].version,2);
     assert.ok(Number.isFinite(Date.parse(backup.createdAt)));
@@ -204,21 +204,22 @@ test('updated downloads are restricted to President and Secretary and never writ
 });
 test('backup section role permissions cannot be expanded through ordinary page settings',async()=>{
   const {getPagePermission}=await import('../imports/constants/pagePermissions.js');
-  for(const profile of [{role:'Presidente'},{role:'CAS',isSecretary:true}])assert.deepEqual(getPagePermission(profile,'backups'),{view:true,edit:true});
+  assert.deepEqual(getPagePermission({role:'Presidente'},'backups'),{view:true,edit:true});
+  for(const profile of [{role:'CAS'},{role:'CAS',isSecretary:true},{role:'CAS',pagePermissions:{backups:{view:true,edit:true}}}])assert.deepEqual(getPagePermission(profile,'backups'),{view:true,edit:false});
   assert.deepEqual(getPagePermission({role:'Presidente',pagePermissions:{patients:{view:true,edit:false}}},'backups'),{view:true,edit:false});
-  for(const role of ['Admin','GVP','CAS','Other'])assert.deepEqual(getPagePermission({role,pagePermissions:{backups:{view:true,edit:true}}},'backups'),{view:false,edit:false});
-  assert.equal(getPagePermission({role:'CAS',isSecretary:'true'},'backups').view,false);
+  for(const role of ['Admin','GVP','Other'])assert.deepEqual(getPagePermission({role,pagePermissions:{backups:{view:true,edit:true}}},'backups'),{view:false,edit:false});
+  assert.deepEqual(getPagePermission({role:'CAS',isSecretary:'true'},'backups'),{view:true,edit:false});
 });
 test('backup import adds only new IDs, checks roles and never changes original database records',async t=>{
   const f=await setup(t);await f.call('pres1','Initialize',f.box,f.box);
   await assert.rejects(f.call('pres1','Import',[{id:'p3',expectedVersion:0,box:f.box,views:{}}]),{error:'backup-not-ready'});
   await f.call('pres1','Commit',{records:[{id:'p1',expectedVersion:0,box:f.box,views:{}}]});await f.store().markMigrated('pres1',['p1'],true);
   const before=JSON.stringify(await f.store().read('pres1')),patientsBefore=structuredClone(f.patients.records);
-  for(const user of ['cas1','gvp1','gvp-secretary','admin','disabled',null])await assert.rejects(f.call(user,'Import',[{id:'p3',expectedVersion:0,box:f.box,views:{}}]),{error:'not-authorized'});
+  for(const user of ['cas1','secretary','gvp1','gvp-secretary','admin','disabled',null])await assert.rejects(f.call(user,'Import',[{id:'p3',expectedVersion:0,box:f.box,views:{}}]),{error:'not-authorized'});
   await assert.rejects(f.call('pres1','Import',[{id:'p1',expectedVersion:1,box:f.box,views:{}}]),{error:'invalid-backup-import'});
   await assert.rejects(f.call('pres1','Import',[{id:'p3',expectedVersion:0,box:f.box,views:{}},{id:'p1',expectedVersion:0,box:f.box,views:{}}]),{error:'backup-conflict'});
   assert.equal(JSON.stringify(await f.store().read('pres1')),before);
-  assert.equal((await f.call('secretary','Import',[{id:'p3',expectedVersion:0,box:f.box,views:{}}])).added,1);
+  assert.equal((await f.call('pres1','Import',[{id:'p3',expectedVersion:0,box:f.box,views:{}}])).added,1);
   assert.deepEqual(f.patients.records,patientsBefore);
   const after=await f.store().read('pres1');assert.equal(after.records.p1.version,1);assert.equal(after.records.p3.version,1);
 });

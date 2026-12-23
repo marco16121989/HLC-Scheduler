@@ -77,7 +77,7 @@ export const Backups = ({ currentUser, presidentId }) => {
         <div>
           <span className="backups-eyebrow">Archivio pazienti</span>
           <h1 id="backups-title">Backup</h1>
-          <p>Scarica una copia aggiornata o recupera le schede da un file.</p>
+          <p>{canImport ? "Scarica una copia aggiornata o recupera le schede da un file." : "Scarica una copia aggiornata dell’archivio pazienti del tuo CAS."}</p>
         </div>
         <span className="backups-security-badge"><BackupIcon name="shield" />Copie cifrate</span>
       </header>
@@ -115,7 +115,7 @@ export const Backups = ({ currentUser, presidentId }) => {
           </div>
         </article>
 
-        <article className="backups-action-card" aria-labelledby="backup-upload-title">
+        {canImport && <article className="backups-action-card" aria-labelledby="backup-upload-title">
           <div className="backups-card-heading">
             <span className="backups-action-icon backups-action-icon-upload"><BackupIcon name="upload" /></span>
             <div><span className="backups-small-label">Recupera da un file</span><h2 id="backup-upload-title">Carica un backup</h2></div>
@@ -135,14 +135,14 @@ export const Backups = ({ currentUser, presidentId }) => {
           {uploadError && <div className="alert alert-danger backups-alert" role="alert">{uploadError}</div>}
           {uploadResult && <div className="alert alert-success backups-alert" role="status">Caricamento completato: {uploadResult.added} pazienti aggiunti.{uploadResult.skipped > 0 && ` ${uploadResult.skipped} schede già presenti sono state ignorate.`} I dati già presenti sono rimasti invariati.</div>}
           <p className="backups-help" id="backup-import-info">Vengono aggiunte solo le schede mancanti. Quelle già presenti o eliminate in precedenza restano invariate.</p>
-        </article>
+        </article>}
       </div>
 
       {currentUser.role === "Presidente" && <BackupPasswordSettings ready={ready && !busy && !uploadBusy} passwordConfigured={!!current.status?.passwordAccess} />}
       {currentUser.role === "Presidente" && <BackupRecoveryCode key={`${currentUser.id}:${presidentId}`} ready={ready && !busy && !uploadBusy} passwordConfigured={!!current.status?.passwordAccess} />}
       {currentUser.role === "Presidente" && <BackupClosedPatients key={`closed:${currentUser.id}:${presidentId}`} ready={ready && !busy && !uploadBusy && !current.pending} enabled={current.status?.closedPatientStorage && current.status?.migrated} count={current.closedCandidateCount} />}
 
-      {preview && <section className="backups-preview" aria-label="Anteprima del backup">
+      {canImport && preview && <section className="backups-preview" aria-label="Anteprima del backup">
         <div className="backups-preview-heading">
           <span className="backups-history-icon"><BackupIcon name="file" /></span>
           <div><span className="backups-small-label">Anteprima del caricamento</span><h2>{preview.fileName}</h2>

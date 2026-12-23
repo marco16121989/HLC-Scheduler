@@ -13,8 +13,8 @@ export const MANAGEABLE_PAGES = [
 
 export const getPagePermission = (user, pageId) => {
   if (pageId === "backups") {
-    const view = user?.role === "Presidente" || (user?.role === "CAS" && user?.isSecretary === true);
-    return { view, edit: view && getPagePermission(user, "patients").edit };
+    const view = ["Presidente", "CAS"].includes(user?.role);
+    return { view, edit: user?.role === "Presidente" && getPagePermission(user, "patients").edit };
   }
   if (pageId === "departments-import") return getPagePermission(user, "departments");
   if (pageId === "manual") return { view: ["Presidente", "CAS", "GVP"].includes(user?.role), edit: false };
