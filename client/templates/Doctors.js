@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { SPECIALIZATION_COLUMNS } from '../../imports/api/annualReport.js';
+import { canManageDoctorHlc30 } from '../../imports/api/doctorHlc30.js';
 import { confirmAction } from "./ConfirmDialog.js";
 import { PaginationControls, usePagination } from "./Pagination.js";
 import { DoctorContactSearch } from "./DoctorContactSearch.js";
@@ -91,6 +93,8 @@ export const Doctors = ({
   const [notes, setNotes] = useState("");
   const [officeInstructions, setOfficeInstructions] = useState("");
   const [departmentIds, setDepartmentIds] = useState([]);
+  const [hlc30Specializations,setHlc30Specializations]=useState([]);
+  const canEditHlc30=canManageDoctorHlc30(currentUser);
   const [casIds, setCasIds] = useState([]);
   const [selectedHospitalIds, setSelectedHospitalIds] = useState([]);
   const [editingId, setEditingId] = useState(null);
@@ -189,6 +193,7 @@ export const Doctors = ({
     setNotes("");
     setOfficeInstructions("");
     setDepartmentIds([]);
+    setHlc30Specializations([]);
     setCasIds([]);
     setSelectedHospitalIds([]);
     setEditingId(null);
@@ -261,6 +266,7 @@ export const Doctors = ({
       officeInstructions: normalizedOfficeInstructions,
       presidentId,
       departmentIds: validDepartmentIds,
+      ...(canEditHlc30 ? {hlc30Specializations} : {}),
       casIds: [...new Set(casIds)],
     };
 
@@ -282,6 +288,7 @@ export const Doctors = ({
 
   const handleEdit = (doctor) => {
     setEditingId(doctor.id);
+    setHlc30Specializations(Array.isArray(doctor.hlc30Specializations) ? doctor.hlc30Specializations.filter(name=>SPECIALIZATION_COLUMNS.flat().includes(name)) : []);
     setCasIds(doctor.casIds || []);
     setFirstName(doctor.firstName);
     setLastName(doctor.lastName);
@@ -645,6 +652,19 @@ export const Doctors = ({
                       />
                     </div>
 
+                    {canEditHlc30 && <fieldset className="doctor-departments-fieldset mt-3">
+                      <legend className="form-label">Associazione reparto per Hlc-30</legend>
+                      <p className="form-text mt-0">Seleziona uno o più reparti del report annuale. Il medico viene conteggiato una volta per ogni reparto selezionato. Senza associazioni non viene conteggiato nel modulo Hlc-30.</p>
+                      <div className="row g-2">
+                        {SPECIALIZATION_COLUMNS.map((column,index)=><div className="col-md-6" key={index}>
+                          {column.map(name=><label className="form-check mb-2" key={name}>
+                            <input className="form-check-input" type="checkbox" checked={hlc30Specializations.includes(name)}
+                              onChange={event=>setHlc30Specializations(current=>event.target.checked?[...new Set([...current,name])]:current.filter(value=>value!==name))} />
+                            <span className="form-check-label">{name}</span>
+                          </label>)}
+                        </div>)}
+                      </div>
+                    </fieldset>}
                     <fieldset className="doctor-departments-fieldset mt-3">
                       <legend className="form-label">Ospedali e reparti</legend>
                       {visibleHospitals.length === 0 ? (

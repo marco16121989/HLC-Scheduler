@@ -1,4 +1,5 @@
 import { Meteor } from "meteor/meteor";
+import { prepareDoctorHlc30Records } from '../imports/api/doctorHlc30.js';
 import { MongoInternals } from 'meteor/mongo';
 import { registerPatientBackups, patientDeviceMethods } from './patient-backups.js';
 import { createSoftwareAccess } from './software-access.js';
@@ -2113,7 +2114,11 @@ registerHlcMethods(patientDeviceMethods({
     ) {
       throw new Meteor.Error("not-authorized", "Dati fuori dalla tua organizzazione.");
     }
-    if (kind === "doctors") await validateDoctorAssignments(records);
+    if (kind === "doctors") {
+      await validateDoctorAssignments(records);
+      try {records=await prepareDoctorHlc30Records(records,actor,id=>DoctorsCollection.findOneAsync(id));}
+      catch(error){throw new Meteor.Error(error.error || 'invalid-hlc30',error.message);}
+    }
     if (kind === "patients" && !this.hlcPatientAssignmentsAlreadyValidated) {
       // I client che inviano l'intero elenco non possono sovrascrivere o eliminare
       // pazienti in follow up che non sono autorizzati a vedere.
@@ -2367,7 +2372,11 @@ registerHlcMethods(patientDeviceMethods({
       hospitality: HospitalityOffersCollection,
     };
     const collection = collections[kind];
-    if (kind === "doctors") await validateDoctorAssignments(changes.upserts);
+    if (kind === "doctors") {
+      await validateDoctorAssignments(changes.upserts);
+      try {changes={...changes,upserts:await prepareDoctorHlc30Records(changes.upserts,actor,id=>DoctorsCollection.findOneAsync(id))};}
+      catch(error){throw new Meteor.Error(error.error || 'invalid-hlc30',error.message);}
+    }
     for (const record of changes.upserts) {
       const cleaned = cleanRecord(record);
       const { _id, ...fields } = cleaned;

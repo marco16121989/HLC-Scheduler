@@ -6,8 +6,8 @@ const swc = require("@swc/core");
 const React = require("react");
 const read = (file) => fs.readFileSync(path.join(__dirname, "..", file), "utf8");
 
-function fixture(initialCasIds) {
-  let doctors = [{ id: "d", presidentId: "p", firstName: "Mario", lastName: "Rossi", departmentIds: ["dep"], ...(initialCasIds ? { casIds: initialCasIds } : {}) }];
+function fixture(initialCasIds, currentUser = null, initialHlc30) {
+  let doctors = [{ id: "d", presidentId: "p", firstName: "Mario", lastName: "Rossi", departmentIds: ["dep"], ...(initialCasIds ? { casIds: initialCasIds } : {}), ...(initialHlc30 ? {hlc30Specializations:initialHlc30} : {}) }];
   const users = [
     { id: "p", role: "Presidente", username: "Presidente" },
     { id: "c1", role: "CAS", presidentId: "p", username: "Anna" },
@@ -26,6 +26,8 @@ function fixture(initialCasIds) {
   const { code } = swc.transformSync(read("client/templates/Doctors.js"), { jsc: { parser: { syntax: "ecmascript", jsx: true }, transform: { react: { runtime: "automatic" } } }, module: { type: "commonjs" } });
   new Function("require", "module", "exports", code)((name) => {
     if (name === "react") return fakeReact;
+    if(name.endsWith("/annualReport.js"))return require("../imports/api/annualReport.js");
+    if(name.endsWith("/doctorHlc30.js"))return require("../imports/api/doctorHlc30.js");
     if (name === "./Pagination.js") return { usePagination: (items) => ({ pageItems: items }), PaginationControls: () => null };
     if (name === "./CasRoleBadge.js") return { formatCasUserLabel: (user) => user.username };
     if (name.startsWith("./")) return {};
@@ -40,7 +42,7 @@ function fixture(initialCasIds) {
       nodes.push(node);
       visit(node.props?.children);
     }
-    visit(mod.exports.Doctors({ doctors, setDoctors: (update) => { doctors = update(doctors); }, users, hospitals: [{ id: "h", presidentId: "p", name: "Ospedale", departments: [{ id: "dep", name: "Reparto" }] }], presidentId: "p", currentUser: users[0] }));
+    visit(mod.exports.Doctors({ doctors, setDoctors: (update) => { doctors = update(doctors); }, users, hospitals: [{ id: "h", presidentId: "p", name: "Ospedale", departments: [{ id: "dep", name: "Reparto" }] }], presidentId: "p", currentUser: currentUser || users[0] }));
     return nodes;
   }
   const edit = () => render().find((node) => node.type === "tr" && node.key === "d").props.onClick();
@@ -90,9 +92,56 @@ test("server accepts organization CAS and rejects unknown, foreign and GVP assig
   for (const id of ["foreign", "gvp", "unknown"]) {
     await assert.rejects(validate([{ presidentId: "p", casIds: ["c1", id] }]), /CAS non valido/);
   }
-  for (const method of ["hlc.replaceRecords", "hlc.applyRecordChanges"]) {
-    const start = source.indexOf(`async "${method}"`);
-    const end = source.indexOf('\n  async "', start + 1);
-    assert.match(source.slice(start, end), /if \(kind === "doctors"\) await validateDoctorAssignments/);
+
+});
+
+
+test('Hlc-30 box is available only for President and Secretary; edits persist independently of hospital departments',()=>{
+ const roles=[{role:'Presidente',id:'p'},{role:'CAS',id:'c1',isSecretary:true},{role:'CAS',id:'c1'},{role:'GVP',id:'g'},{role:'Admin',id:'admin'}];
+ for(const user of roles){
+  const view=fixture([],user,['Oncologia']);view.edit();const label=nodes=>nodes.find(node=>node.type==='legend' && node.props.children==='Associazione reparto per Hlc-30');
+  assert.equal(!!label(view.render()),user.role==='Presidente'||user.isSecretary===true);
+  if(user.role==='Presidente'||user.isSecretary){
+   const checkbox=name=>view.render().find(node=>node.type==='label' && Array.isArray(node.props.children) && node.props.children.some(child=>child?.props?.children===name)).props.children.find(child=>child?.type==='input');
+   assert.equal(checkbox('Oncologia').props.checked,true);checkbox('Chirurgia generale').props.onChange({target:{checked:true}});view.save();
+   assert.deepEqual(view.records()[0].hlc30Specializations,['Oncologia','Chirurgia generale']);assert.deepEqual(view.records()[0].departmentIds,['dep']);
+   view.edit();assert.equal(checkbox('Chirurgia generale').props.checked,true);checkbox('Oncologia').props.onChange({target:{checked:false}});checkbox('Chirurgia generale').props.onChange({target:{checked:false}});view.save();assert.deepEqual(view.records()[0].hlc30Specializations,[]);
   }
+ }
+});
+test('Hlc-30 server guard validates categories, preserves protected values and rejects foreign IDs',async()=>{
+ const {prepareDoctorHlc30Records:prepare}=await import('../imports/api/doctorHlc30.js');
+ const existing={_id:'d',presidentId:'p',hlc30Specializations:['Oncologia']},lookup=async()=>existing;
+ for(const role of ['Admin','CAS','GVP']){
+  const result=await prepare([{id:'d',presidentId:'p',firstName:'Nuovo nome',hlc30Specializations:['Altro']}],{profile:{role}},lookup);
+  assert.equal(result[0].hlc30Specializations,undefined);assert.equal(result[0].firstName,'Nuovo nome');
+  const created=await prepare([{id:'new',presidentId:'p',hlc30Specializations:['Altro']}],{profile:{role}},async()=>null);assert.equal(created[0].hlc30Specializations,undefined);
+ }
+ for(const profile of [{role:'Presidente'},{role:'CAS',isSecretary:true}]){
+  assert.deepEqual((await prepare([{id:'d',presidentId:'p',hlc30Specializations:['Altro','Altro']}],{profile},lookup))[0].hlc30Specializations,['Altro']);
+  assert.deepEqual((await prepare([{id:'d',presidentId:'p',hlc30Specializations:[]}],{profile},lookup))[0].hlc30Specializations,[]);
+  for(const value of [['Inventato'],'Oncologia',null])await assert.rejects(prepare([{id:'d',presidentId:'p',hlc30Specializations:value}],{profile},lookup),error=>error.error==='invalid-hlc30');
+ }
+ await assert.rejects(prepare([{id:'d',presidentId:'other',hlc30Specializations:[]}],{profile:{role:'Presidente'}},lookup),error=>error.error==='not-authorized');
+});
+
+
+test('both doctor write endpoints enforce Hlc-30 field protection and validate before writing',async()=>{
+ const vm=require('vm'),{prepareDoctorHlc30Records}=await import('../imports/api/doctorHlc30.js');
+ const source=read('server/main.js');
+ for(const name of ['hlc.replaceRecords','hlc.applyRecordChanges'])for(const secretary of [false,true]){
+  let stored={_id:'d',presidentId:'p',firstName:'Prima',hlc30Specializations:['Oncologia']},writes=0,validated=0;
+  const actor={_id:'cas',profile:{role:'CAS',presidentId:'p',isSecretary:secretary}},collection={findOneAsync:async()=>structuredClone(stored),upsertAsync:async(_selector,modifier)=>{writes++;stored={...stored,...modifier.$set};}};
+  const start=source.indexOf('async "'+name+'"'),end=source.indexOf('\n  async "',start+1);
+  const methods=vm.runInNewContext('({'+source.slice(start,end)+'})',{
+   Meteor:{users:{findOneAsync:async()=>actor},Error:class extends Error{}},requireUser:()=>{},check:()=>{},Match:{OneOf:()=>{}},
+   getActorPresidentId:async()=> 'p',requirePageEdit:(_actor,page)=>assert.equal(page,'doctors'),validateDoctorAssignments:async()=>validated++,prepareDoctorHlc30Records,
+   DoctorsCollection:collection,HospitalsCollection:{},DepartmentsCollection:{},PatientsCollection:{},PresentationsCollection:{},HospitalityOffersCollection:{},
+   cleanRecord:record=>({...record,_id:record.id}),replaceRecords:async(_collection,records)=>{writes++;stored={...stored,...records[0]};},
+  });
+  const run=record=>methods[name].call({userId:'cas'},'doctors',name==='hlc.replaceRecords'?[record]:{upserts:[record],removedIds:[]});
+  await run({id:'d',presidentId:'p',firstName:'Dopo',hlc30Specializations:['Altro']});
+  assert.equal(validated,1);assert.equal(stored.firstName,'Dopo');assert.deepEqual(Array.from(stored.hlc30Specializations),secretary?['Altro']:['Oncologia']);
+  if(secretary){const previous=writes;await assert.rejects(run({id:'d',presidentId:'p',hlc30Specializations:['Inventato']}));assert.equal(writes,previous);}
+ }
 });
