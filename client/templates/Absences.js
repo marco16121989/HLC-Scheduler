@@ -6,7 +6,6 @@ const emptyForm = () => ({ id: "", startDate: "", endDate: "", note: "" });
 const formatDate = (value, dateStyle = "long") => value
   ? new Intl.DateTimeFormat("it-IT", { dateStyle, timeZone: "UTC" }).format(new Date(`${value}T00:00:00Z`))
   : "-";
-
 export const Absences = ({ absences = [], users = [], currentUser }) => {
   const [form, setForm] = useState(emptyForm);
   const [error, setError] = useState("");
