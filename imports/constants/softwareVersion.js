@@ -1,1 +1,1 @@
-export const SOFTWARE_VERSION = "1.0.23";
+export const SOFTWARE_VERSION = "1.0.25";
