@@ -1,3 +1,4 @@
+import { browserSession } from '../browserSession.js';
 import { Fragment, useEffect, useRef, useState } from "react";
 import { CLOSED_PATIENT_HIDDEN_FIELDS, shouldMaskPatientIdentity } from "../../imports/api/patientPrivacy.js";
 import { Meteor } from "meteor/meteor";
@@ -487,7 +488,7 @@ export const Patients = ({
 }) => {
   const isGvp = currentUser.role === "GVP";
   const isAdminOperator = ["Admin", "Presidente"].includes(currentUser.role)
-    || Boolean(globalThis.sessionStorage?.getItem("hlc-impersonation"));
+    || Boolean(browserSession.getItem("hlc-impersonation"));
   const canEditPatients = getPagePermission(currentUser, followUpOnly ? "follow-up" : "patients").edit;
   const canViewGvpSharing = !followUpOnly && getPagePermission(currentUser, "patient-gvp-sharing").view;
   const canEditGvpSharing = getPagePermission(currentUser, "patient-gvp-sharing").edit;

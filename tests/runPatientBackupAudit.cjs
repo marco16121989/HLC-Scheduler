@@ -21,3 +21,5 @@ require('./profileFeedback.cjs');
 require('./loginPassword.cjs');
 
 require('./passwordVisibility.cjs');
+
+require('./crossDeviceStartup.cjs');

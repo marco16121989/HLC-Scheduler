@@ -1,9 +1,12 @@
-import { browserPreferences } from '../browserPreferences.js';
+import { browserPreferences, matchesMedia } from '../browserPreferences.js';
+import { browserSession } from '../browserSession.js';
+import { updateAppBadge } from '../serviceWorker.js';
+import { loadWorkspace } from '../workspaceLoader.js';
+import { AppErrorBoundary } from './AppErrorBoundary.js';
 import { Meteor } from "meteor/meteor";
 import { Accounts } from "meteor/accounts-base";
 import { useTracker } from "meteor/react-meteor-data";
-import { useEffect, useRef, useState } from "react";
-import { Home } from "./Home.js";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Login } from "./Login.js";
 import {
   AccessLogsCollection,
@@ -24,6 +27,9 @@ import {
 import { usePushNotifications } from "./usePushNotifications.js";
 import { ConfirmDialogHost } from "./ConfirmDialog.js";
 
+const Workspace = lazy(() => loadWorkspace());
+const workspaceLoading = <main className="hlc-startup-page"><section className="hlc-startup-card" role="status" aria-live="polite"><h1>Apertura del gestionale</h1><p>Caricamento dell’area di lavoro. Attendi qualche istante.</p></section></main>;
+
 const toClientRecord = ({ _id, profile, ...record }) => ({
   id: _id,
   ...record,
@@ -41,7 +47,7 @@ const callServer = (method, ...args) => {
 export const App = () => {
   const startupComplete = true;
   const [impersonation, setImpersonation] = useState(() => {
-    try { return JSON.parse(globalThis.sessionStorage?.getItem("hlc-impersonation") || "null"); } catch { return null; }
+    try { return JSON.parse(browserSession.getItem("hlc-impersonation") || "null"); } catch { return null; }
   });
   const [impersonationBannerOpen, setImpersonationBannerOpen] = useState(false);
   const [loginMessagesToShow, setLoginMessagesToShow] = useState([]);
@@ -50,7 +56,7 @@ export const App = () => {
   const [theme, setTheme] = useState(() => {
     const savedTheme = browserPreferences.getItem("hlc-theme");
     if (savedTheme === "light" || savedTheme === "dark") return savedTheme;
-    return globalThis.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    return matchesMedia("(prefers-color-scheme: dark)") ? "dark" : "light";
   });
   const [fontSize, setFontSize] = useState(() => {
     const savedFontSize = browserPreferences.getItem("hlc-font-size");
@@ -67,7 +73,7 @@ export const App = () => {
 
   useEffect(() => {
     const syncImpersonation = () => {
-      try { setImpersonation(JSON.parse(globalThis.sessionStorage?.getItem("hlc-impersonation") || "null")); } catch { setImpersonation(null); }
+      try { setImpersonation(JSON.parse(browserSession.getItem("hlc-impersonation") || "null")); } catch { setImpersonation(null); }
     };
     globalThis.addEventListener("hlc-impersonation-changed", syncImpersonation);
     return () => globalThis.removeEventListener("hlc-impersonation-changed", syncImpersonation);
@@ -79,6 +85,7 @@ export const App = () => {
     let closingFromHistory = false;
     let ignoringHistoryEvent = false;
 
+    if (typeof MutationObserver !== 'function') return undefined;
     const observer = new MutationObserver(() => {
       const nextOpenModalCount = getOpenModalShells().length;
       if (nextOpenModalCount > openModalCount) {
@@ -183,20 +190,20 @@ export const App = () => {
 
   useEffect(() => {
     if (!impersonation || user?.role !== "Admin") return;
-    globalThis.sessionStorage?.removeItem("hlc-impersonation");
+    browserSession.removeItem("hlc-impersonation");
     setImpersonation(null);
   }, [impersonation, user?.role]);
 
   useEffect(() => {
     if (!impersonation || !user?.id || user.role === "Admin") return;
     if (!impersonation.sessionToken) {
-      globalThis.sessionStorage?.removeItem("hlc-impersonation");
+      browserSession.removeItem("hlc-impersonation");
       setImpersonation(null);
       return;
     }
     Meteor.call("hlc.getImpersonationStatus", impersonation.sessionToken, (error, isActive) => {
       if (!error && isActive) return;
-      globalThis.sessionStorage?.removeItem("hlc-impersonation");
+      browserSession.removeItem("hlc-impersonation");
       setImpersonation(null);
       setImpersonationBannerOpen(false);
     });
@@ -205,8 +212,8 @@ export const App = () => {
   useEffect(() => {
     if (!user?.id || user.role === "Admin") return;
     const trackingKey = `hlc-access-session:${user.id}`;
-    if (globalThis.sessionStorage?.getItem(trackingKey)) return;
-    globalThis.sessionStorage?.setItem(trackingKey, "tracked");
+    if (browserSession.getItem(trackingKey)) return;
+    browserSession.setItem(trackingKey, "tracked");
     Meteor.call("hlc.trackAccess");
   }, [user?.id]);
 
@@ -247,14 +254,10 @@ export const App = () => {
   };
 
   useEffect(() => {
-    if (!("setAppBadge" in navigator) || !("clearAppBadge" in navigator)) return;
     const unreadCount = user?.id
       ? notifications.filter((notification) => !notification.readAt).length
       : 0;
-    const badgeUpdate = unreadCount > 0
-      ? navigator.setAppBadge(unreadCount)
-      : navigator.clearAppBadge();
-    badgeUpdate.catch(() => {});
+    void updateAppBadge(unreadCount);
   }, [notifications, user?.id]);
 
 
@@ -310,7 +313,7 @@ export const App = () => {
             globalThis.alert(loginError.reason || "Impossibile tornare all’account Admin.");
             return;
           }
-          globalThis.sessionStorage?.removeItem("hlc-impersonation");
+          browserSession.removeItem("hlc-impersonation");
           setImpersonation(null);
           setImpersonationBannerOpen(false);
         },
@@ -334,7 +337,7 @@ export const App = () => {
   }
 
   return <>{!startupComplete && startupLoader}<ConfirmDialogHost />{currentLoginMessage && <><div className="login-message-backdrop" /><div className="login-message-shell" role="dialog" aria-modal="true" aria-labelledby="login-message-title"><section className="login-message-card"><button className="login-message-close" type="button" aria-label={loginMessageIndex < loginMessagesToShow.length - 1 ? "Mostra il messaggio successivo" : "Chiudi il messaggio"} onClick={closeCurrentLoginMessage}><span aria-hidden="true">×</span></button><header className="login-message-header"><img className="login-message-logo" src="/images/hlc-scheduler-logo-optimized-2.0-lightgray.jpg" alt="HLC Scheduler" /><div><span className="login-message-eyebrow">Comunicazione amministratore</span><h2 id="login-message-title">Messaggio importante</h2></div></header><div className="login-message-divider" /><p className="login-message-text">{currentLoginMessage.text}</p><footer className="login-message-footer"><span>HLC Scheduler</span><span>{loginMessagesToShow.length > 1 ? `Messaggio ${loginMessageIndex + 1} di ${loginMessagesToShow.length}` : "Comunicazione di servizio"}</span></footer></section></div></>}{impersonation && <><button className={`impersonation-trigger ${impersonationBannerOpen ? "is-hidden" : ""}`} type="button" aria-label="Apri modalità assistenza" aria-expanded={impersonationBannerOpen} onClick={() => setImpersonationBannerOpen(true)}><span aria-hidden="true">A</span></button><div className={`impersonation-banner ${impersonationBannerOpen ? "is-open" : ""}`} role="status"><span><strong>Modalità assistenza</strong> — Stai operando come {impersonation.targetUsername}</span><div className="impersonation-banner-actions"><button className="btn btn-outline-light btn-sm" type="button" onClick={() => setImpersonationBannerOpen(false)}>Chiudi</button><button className="btn btn-light btn-sm" type="button" onClick={stopImpersonation}>Torna ad Admin</button></div></div></>}{user ? (
-    <Home
+    <AppErrorBoundary key={user.id} onExit={() => Meteor.logout()}><Suspense fallback={workspaceLoading}><Workspace
       user={user}
       users={users}
       setUsers={setUsers}
@@ -367,7 +370,7 @@ export const App = () => {
       boldText={boldText}
       onToggleBoldText={() => setBoldText((current) => !current)}
       onLogout={logout}
-    />
+    /></Suspense></AppErrorBoundary>
   ) : (
     <Login theme={theme} onToggleTheme={toggleTheme} />
   )}</>;

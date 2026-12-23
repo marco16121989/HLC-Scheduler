@@ -29,6 +29,10 @@ const PatientTrendChart = ({ periods, year }) => {
     const element = container.current;
     const resize = () => setWidth(Math.max(280, element.clientWidth));
     resize();
+    if (typeof ResizeObserver !== "function") {
+      globalThis.addEventListener("resize", resize);
+      return () => globalThis.removeEventListener("resize", resize);
+    }
     const observer = new ResizeObserver(resize);
     observer.observe(element);
     return () => observer.disconnect();

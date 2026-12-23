@@ -24,6 +24,10 @@ export const PatientAssignees = ({ users, type, singleLine = false }) => {
       setVisibleCount(Math.max(1, count));
     };
     update();
+    if (typeof ResizeObserver !== "function") {
+      globalThis.addEventListener("resize", update);
+      return () => globalThis.removeEventListener("resize", update);
+    }
     const observer = new ResizeObserver(update);
     observer.observe(row.current);
     return () => observer.disconnect();

@@ -1,5 +1,85 @@
 <head>
   <title>HLC Scheduler</title>
+  <script id="hlc-startup-guard">
+    (function (w, d) {
+      var code = '', message = '', scriptUrl = '', stopped = false, retrying = false, timeout, poll;
+      var messages = {
+        '03': 'Il caricamento dei file del gestionale non è stato completato. Verifica la connessione e riprova.',
+        '04': 'Il browser non riesce a leggere una parte del gestionale. Aggiorna il browser e riprova.',
+        '05': 'Si è verificato un problema durante l’avvio. Riprova e, se continua, comunica il codice qui sotto all’assistenza.',
+        '06': 'Il browser ha bloccato una funzione durante l’avvio. Riprova e comunica il codice qui sotto all’assistenza.'
+      };
+      function stop() {
+        stopped = true;
+        w.clearTimeout(timeout); w.clearInterval(poll);
+        w.removeEventListener('error', error, true);
+        w.removeEventListener('unhandledrejection', rejection);
+        d.removeEventListener('click', retry);
+      }
+      function starting() {
+        if (stopped) return false;
+        var fallback = d.getElementById('hlc-startup-fallback');
+        var root = d.getElementById('react-target');
+        if (!fallback && root && root.childNodes.length) { stop(); return false; }
+        return !!fallback;
+      }
+      function update() {
+        if (!starting() || !code) return;
+        d.getElementById('hlc-startup-title').textContent = 'Caricamento non completato';
+        d.getElementById('hlc-startup-message').textContent = message;
+        var browser = '';
+        try {
+          var agent = w.navigator.userAgent || '';
+          var match = /(Edg|SamsungBrowser|CriOS|FxiOS|Firefox|Chrome)\/(\d+)/.exec(agent);
+          if (match) browser = ' · ' + match[1] + ' ' + match[2];
+          else { match = /Version\/(\d+)[\s\S]*Safari/.exec(agent); if (match) browser = ' · Safari ' + match[1]; }
+        } catch (ignored) {}
+        d.getElementById('hlc-startup-code').textContent = 'HLC-AVVIO-' + code + browser;
+      }
+      function report(next) {
+        if (stopped || code) return;
+        code = next; message = messages[next]; update();
+      }
+      function error(event) {
+        var target = event.target;
+        if (target && target !== w && target.tagName !== 'SCRIPT') return;
+        if (target && target.tagName === 'SCRIPT' && target.src) { scriptUrl = target.src; report('03'); return; }
+        var name = event.error && event.error.name || '';
+        if (event.filename) scriptUrl = event.filename;
+        if (/Unexpected token.*</i.test(event.message || '')) report('03');
+        else if (name === 'SyntaxError' || /SyntaxError|Unexpected token|Invalid regular expression/i.test(event.message || '')) report('04');
+        else report(name === 'SecurityError' ? '06' : '05');
+      }
+      function rejection(event) { report(event.reason && event.reason.name === 'SecurityError' ? '06' : '05'); }
+      function retry(event) {
+        if (!event.target || event.target.id !== 'hlc-startup-retry' || !starting()) return;
+        event.preventDefault();
+        if (retrying) return;
+        retrying = true;
+        event.target.textContent = 'Nuovo tentativo…';
+        var navigated = false;
+        function reload() {
+          if (navigated || !starting()) return;
+          navigated = true;
+          var next = w.location.pathname + w.location.search;
+          var marker = 'hlc_startup_retry=' + new Date().getTime();
+          next = /([?&])hlc_startup_retry=[^&]*/.test(next) ? next.replace(/([?&])hlc_startup_retry=[^&]*/, '$1' + marker) : next + (next.indexOf('?') < 0 ? '?' : '&') + marker;
+          w.location.replace(next + w.location.hash);
+        }
+        // Rinnova soltanto il file pubblico fallito, senza toccare dati o copie locali.
+        var link = d.createElement('a'); link.href = scriptUrl;
+        if (scriptUrl && link.protocol === w.location.protocol && link.host === w.location.host && /\.js(?:\?|$)/.test(link.pathname) && typeof w.fetch === 'function') {
+          w.setTimeout(reload, 5000);
+          try { w.fetch(link.href, { cache: 'reload', credentials: 'same-origin' }).then(reload, reload); } catch (ignored) { reload(); }
+        } else reload();
+      }
+      w.addEventListener('error', error, true);
+      w.addEventListener('unhandledrejection', rejection);
+      d.addEventListener('click', retry);
+      poll = w.setInterval(update, 500);
+      timeout = w.setTimeout(function () { report('03'); }, 25000);
+    }(window, document));
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#0d6efd">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -12,17 +92,19 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
     rel="stylesheet"
+    media="print"
+    onload="this.media='all'"
   />
 </head>
 
 <body>
   <div id="react-target">
-    <main style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:#f3f5f8;font-family:Arial,sans-serif;color:#293441;box-sizing:border-box">
+    <main id="hlc-startup-fallback" style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:#f3f5f8;font-family:Arial,sans-serif;color:#293441;box-sizing:border-box">
       <section role="status" style="max-width:480px;padding:28px;border:1px solid #e0e5eb;border-radius:16px;background:white">
-        <h1 style="font-size:24px">Avvio di HLC Scheduler</h1>
-        <p>Attendi il caricamento del gestionale.</p>
-        <p>Se questa schermata rimane visibile, verifica la connessione e prova ad aprire il sito in un browser aggiornato.</p>
-        <a href="/">Ricarica pagina</a>
+        <h1 id="hlc-startup-title" style="font-size:24px">Avvio di HLC Scheduler</h1>
+        <p id="hlc-startup-message">Attendi il caricamento del gestionale.</p>
+        <p id="hlc-startup-code" style="font-weight:bold" aria-live="polite"></p>
+        <a id="hlc-startup-retry" href="/">Riprova il caricamento</a>
         <noscript><p>Per utilizzare il gestionale devi abilitare JavaScript nel browser.</p></noscript>
       </section>
     </main>

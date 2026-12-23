@@ -1,3 +1,4 @@
+import { browserSession } from '../browserSession.js';
 import { useMemo, useState } from "react";
 import { Meteor } from "meteor/meteor";
 import { Accounts } from "meteor/accounts-base";
@@ -65,6 +66,7 @@ export const AdminTools = ({ users = [], loginMessages = [], loading = false }) 
   };
   const startAssistance = () => {
     if (!userId || starting) return;
+    if (!browserSession.available()) { globalThis.alert("Il browser non consente la modalità assistenza in questa finestra. Usa una finestra normale con lo storage disponibile."); return; }
     setStarting(true);
     Meteor.call("hlc.startImpersonation", userId, (error, result) => {
       if (error) {
@@ -80,7 +82,11 @@ export const AdminTools = ({ users = [], loginMessages = [], loading = false }) 
             globalThis.alert(loginError.reason || "Impossibile avviare la modalità assistenza.");
             return;
           }
-          globalThis.sessionStorage?.setItem("hlc-impersonation", JSON.stringify({ sessionToken: result?.sessionToken, targetUsername: result?.targetUsername || "Utente" }));
+          if (!browserSession.setItem("hlc-impersonation", JSON.stringify({ sessionToken: result?.sessionToken, targetUsername: result?.targetUsername || "Utente" }))) {
+            Meteor.logout();
+            globalThis.alert("Il browser non ha conservato la sessione di assistenza. Accedi nuovamente per continuare.");
+            return;
+          }
           globalThis.dispatchEvent(new CustomEvent("hlc-impersonation-changed"));
         },
       });

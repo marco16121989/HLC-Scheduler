@@ -1,5 +1,6 @@
 import { Meteor } from "meteor/meteor";
 import { useCallback, useEffect, useState } from "react";
+import { registerNotificationWorker, supportsPushNotifications, notificationPermission, updateAppBadge } from '../serviceWorker.js';
 
 const callAsync = (method, ...args) => new Promise((resolve, reject) => {
   Meteor.call(method, ...args, (error, result) => error ? reject(error) : resolve(result));
@@ -12,17 +13,20 @@ const decodePublicKey = (value) => {
 };
 
 export const usePushNotifications = (userId) => {
-  const supported = typeof navigator !== "undefined" && "serviceWorker" in navigator && "PushManager" in globalThis && "Notification" in globalThis;
+  const supported = supportsPushNotifications();
   const [enabled, setEnabled] = useState(false);
-  const [permission, setPermission] = useState(() => supported ? Notification.permission : "unsupported");
+  const [permission, setPermission] = useState(() => supported ? notificationPermission() : "unsupported");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
     let active = true;
     if (!supported || !userId) return undefined;
-    navigator.serviceWorker.register("/service-worker.js")
-      .then((registration) => registration.pushManager.getSubscription())
+    registerNotificationWorker()
+      .then((registration) => {
+        if (!registration) throw new Error('Notifiche non disponibili.');
+        return registration.pushManager.getSubscription();
+      })
       .then(async (subscription) => {
         if (subscription) {
           await callAsync("hlc.savePushSubscription", subscription.toJSON());
@@ -30,7 +34,7 @@ export const usePushNotifications = (userId) => {
         if (active) setEnabled(Boolean(subscription));
       })
       .catch(() => { if (active) setError("Impossibile inizializzare le notifiche del dispositivo."); });
-    setPermission(Notification.permission);
+    setPermission(notificationPermission());
     return () => { active = false; };
   }, [supported, userId]);
 
@@ -41,7 +45,8 @@ export const usePushNotifications = (userId) => {
       const requestedPermission = await Notification.requestPermission();
       setPermission(requestedPermission);
       if (requestedPermission !== "granted") throw new Error("Autorizzazione alle notifiche non concessa.");
-      const registration = await navigator.serviceWorker.ready;
+      const registration = await registerNotificationWorker();
+      if (!registration) throw new Error("Il browser non ha reso disponibili le notifiche. Riprova.");
       const existing = await registration.pushManager.getSubscription();
       const publicKey = await callAsync("hlc.getPushPublicKey");
       const subscription = existing || await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: decodePublicKey(publicKey) });
@@ -56,7 +61,8 @@ export const usePushNotifications = (userId) => {
     if (!supported) return;
     setBusy(true); setError("");
     try {
-      const registration = await navigator.serviceWorker.ready;
+      const registration = await registerNotificationWorker();
+      if (!registration) throw new Error("Il browser non ha reso disponibili le notifiche. Riprova.");
       const subscription = await registration.pushManager.getSubscription();
       if (subscription) {
         await callAsync("hlc.removePushSubscription", subscription.endpoint);
@@ -70,7 +76,8 @@ export const usePushNotifications = (userId) => {
 
   const detach = useCallback(async () => {
     if (!supported || !userId) return;
-    const registration = await navigator.serviceWorker.ready;
+    const registration = await registerNotificationWorker();
+      if (!registration) throw new Error("Il browser non ha reso disponibili le notifiche. Riprova.");
     const subscription = await registration.pushManager.getSubscription();
     if (subscription) {
       try {
@@ -81,9 +88,7 @@ export const usePushNotifications = (userId) => {
         throw error;
       }
     }
-    if ("clearAppBadge" in navigator) {
-      await navigator.clearAppBadge().catch(() => {});
-    }
+    await updateAppBadge(0);
   }, [supported, userId]);
 
   return { supported, enabled, permission, busy, error, enable, disable, detach };

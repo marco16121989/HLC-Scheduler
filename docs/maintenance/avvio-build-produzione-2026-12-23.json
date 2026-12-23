@@ -1,0 +1,60 @@
+{
+  "production": true,
+  "errors": [],
+  "warnings": [
+    "  ⚠ asset size limit: The following asset(s) exceed the recommended size limit (244.141 KiB). This can impact web performance.\n  │ Assets:\n  │   build-chunks/main.764fbbd32fb45cb9.css (470.412 KiB)\n  │   build-chunks/518.1c59cafd1d9f787a.js (411.901 KiB)\n  │   build-chunks/765.0be99de77d6473ad.js (696.292 KiB)\n  │   build-chunks/312.0c7eed016e343c2f.js (469.512 KiB)\n",
+    "  ⚠ entrypoint size limit: The following entrypoint(s) combined asset size exceeds the recommended limit (244.141 KiB). This can impact web performance.\n  │ Entrypoints:\n  │   main (510.657 KiB)\n  │       ../_audit-build/client-rspack.js\n  │       build-chunks/main.764fbbd32fb45cb9.css\n"
+  ],
+  "chunks": [
+    {
+      "initial": false,
+      "files": [
+        "build-chunks/133.ff036ba7d37a1f4c.js"
+      ]
+    },
+    {
+      "initial": false,
+      "files": [
+        "build-chunks/312.0c7eed016e343c2f.js"
+      ]
+    },
+    {
+      "initial": false,
+      "files": [
+        "build-chunks/351.eab238decae0c59f.js"
+      ]
+    },
+    {
+      "initial": false,
+      "files": [
+        "build-chunks/518.1c59cafd1d9f787a.js"
+      ]
+    },
+    {
+      "initial": false,
+      "files": [
+        "build-chunks/60.ca5e85d8cad6aba5.js"
+      ]
+    },
+    {
+      "initial": false,
+      "files": [
+        "build-chunks/687.59155cc25c5be64a.js"
+      ]
+    },
+    {
+      "initial": false,
+      "files": [
+        "build-chunks/765.0be99de77d6473ad.js",
+        "build-chunks/765.9c9801cc62db97a4.css"
+      ]
+    },
+    {
+      "initial": true,
+      "files": [
+        "../_audit-build/client-rspack.js",
+        "build-chunks/main.764fbbd32fb45cb9.css"
+      ]
+    }
+  ]
+}

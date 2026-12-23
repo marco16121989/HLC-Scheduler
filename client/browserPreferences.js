@@ -14,3 +14,8 @@ export const browserPreferences = {
     catch { /* An inaccessible saved preference must not prevent login. */ }
   },
 };
+
+export const matchesMedia = query => {
+  try { return Boolean(globalThis.matchMedia?.(query)?.matches); }
+  catch { return false; }
+};

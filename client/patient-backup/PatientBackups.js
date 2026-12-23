@@ -24,6 +24,7 @@ export function PatientBackups() {
     setAcknowledged(false);setPanel(false);setCode('');setNewCode('');setCodeSaved(false);setError('');
     setPassword('');setConfirmation('');
     vault.begin(account);
+    return () => { void vault.begin(null); };
   },[identity]);
   useEffect(()=>{
     const timer=setInterval(()=>vault.refresh(),3000),focus=()=>vault.refresh();
