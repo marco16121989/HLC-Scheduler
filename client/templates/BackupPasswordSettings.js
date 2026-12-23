@@ -1,3 +1,4 @@
+import { PasswordInput } from './PasswordInput.js';
 import { useState } from "react";
 import { changeBackupPassword } from "../patient-backup/vault.js";
 import { PasswordFeedback } from "../patient-backup/PasswordFeedback.js";
@@ -36,13 +37,13 @@ export const BackupPasswordSettings = ({ ready, passwordConfigured }) => {
     <form onSubmit={submit}>
       <div className="backups-password-fields">
         <label htmlFor="backup-password-current">{useCode ? "Codice di recupero attuale" : "Password attuale"}
-          <input id="backup-password-current" className="form-control" type="password" autoComplete={useCode ? "off" : "current-password"} required maxLength={256} disabled={busy || !ready} value={current} onChange={event => setCurrent(event.target.value)} />
+          <PasswordInput id="backup-password-current" className="form-control" type="password" autoComplete={useCode ? "off" : "current-password"} required maxLength={256} disabled={busy || !ready} value={current} onChange={event => setCurrent(event.target.value)} />
         </label>
         <label htmlFor="backup-password-new">Nuova password
-          <input id="backup-password-new" className="form-control" type="password" autoComplete="new-password" required minLength={BACKUP_PASSWORD_MIN_LENGTH} maxLength={256} aria-describedby="backup-change-feedback" aria-invalid={!!next && !validation.valid} disabled={busy || !ready} value={next} onChange={event => setNext(event.target.value)} />
+          <PasswordInput id="backup-password-new" className="form-control" type="password" autoComplete="new-password" required minLength={BACKUP_PASSWORD_MIN_LENGTH} maxLength={256} aria-describedby="backup-change-feedback" aria-invalid={!!next && !validation.valid} disabled={busy || !ready} value={next} onChange={event => setNext(event.target.value)} />
         </label>
         <label htmlFor="backup-password-confirm">Conferma nuova password
-          <input id="backup-password-confirm" className="form-control" type="password" autoComplete="new-password" required minLength={BACKUP_PASSWORD_MIN_LENGTH} maxLength={256} aria-describedby="backup-change-feedback" aria-invalid={!!confirmation && next !== confirmation} disabled={busy || !ready} value={confirmation} onChange={event => setConfirmation(event.target.value)} />
+          <PasswordInput id="backup-password-confirm" className="form-control" type="password" autoComplete="new-password" required minLength={BACKUP_PASSWORD_MIN_LENGTH} maxLength={256} aria-describedby="backup-change-feedback" aria-invalid={!!confirmation && next !== confirmation} disabled={busy || !ready} value={confirmation} onChange={event => setConfirmation(event.target.value)} />
         </label>
       </div>
       <PasswordFeedback password={next} confirmation={confirmation} id="backup-change-feedback" />

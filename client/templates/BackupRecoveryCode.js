@@ -1,3 +1,4 @@
+import { PasswordInput } from './PasswordInput.js';
 import { useEffect, useRef, useState } from "react";
 import { revealBackupRecoveryCode } from "../patient-backup/vault.js";
 
@@ -51,7 +52,7 @@ export const BackupRecoveryCode = ({ ready, passwordConfigured }) => {
     </div> : <form onSubmit={reveal}>
       <div className="backups-recovery-fields">
         <label htmlFor="backup-recovery-password">Password del backup
-          <input id="backup-recovery-password" className="form-control" type="password" autoComplete="off" maxLength={256} required value={password} disabled={busy || !ready} onChange={event => setPassword(event.target.value)} />
+          <PasswordInput id="backup-recovery-password" className="form-control" type="password" autoComplete="off" maxLength={256} required value={password} disabled={busy || !ready} onChange={event => setPassword(event.target.value)} />
         </label>
         <button type="submit" className="backups-secondary-button" disabled={busy || !ready || !password}>{busy ? "Verifica…" : "Mostra codice di recupero"}</button>
       </div>

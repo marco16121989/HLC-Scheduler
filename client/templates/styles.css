@@ -5129,3 +5129,13 @@ details[open] > .admin-collapse-summary .admin-collapse-arrow { transform: rotat
 .user-manual-block + .user-manual-block { margin-top: 1.2rem; }
 .user-manual-chapter h2:focus { outline: 2px solid var(--bs-primary); outline-offset: .3rem; border-radius: .2rem; }
 @media (max-width: 991px) { .user-manual-index { position: static; max-height: none; } }
+
+/* Controllo uniforme della visibilità dei campi password. */
+.password-field { display: grid; grid-template-columns: minmax(0, 1fr) 2.75rem; width: 100%; min-width: 0; }
+.password-field > input.password-field-input { grid-area: 1 / 1 / 2 / -1; width: 100%; min-width: 0; margin: 0; padding-inline-end: 3rem; }
+.password-field > .password-field-toggle { grid-area: 1 / 2; z-index: 1; display: grid; place-items: center; padding: 0; border: 0; border-radius: 0 .375rem .375rem 0; background: transparent; color: var(--color-muted, #64748b); cursor: pointer; }
+.password-field > .password-field-toggle:hover:not(:disabled) { color: var(--color-primary, #df4238); }
+.password-field > .password-field-toggle:focus-visible { outline: 2px solid var(--color-primary, #df4238); outline-offset: -4px; }
+.password-field > .password-field-toggle:disabled { opacity: .5; cursor: default; }
+.password-field-input::-ms-reveal, .password-field-input::-ms-clear { display: none; }
+.backups-password-fields .password-field, .backups-recovery-fields .password-field { margin-top: 8px; }

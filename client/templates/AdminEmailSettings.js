@@ -1,3 +1,4 @@
+import { PasswordInput } from './PasswordInput.js';
 import { useEffect, useState } from "react";
 import { Meteor } from "meteor/meteor";
 
@@ -79,7 +80,7 @@ export const AdminEmailSettings = () => {
         <div><label className="form-label" htmlFor="email-smtp-port">Porta</label><input className="form-control" id="email-smtp-port" type="number" min="1" max="65535" value={form.port} onChange={(event) => update("port", event.target.value)} required /></div>
         <label className="admin-email-secure" htmlFor="email-smtp-secure"><input className="form-check-input" id="email-smtp-secure" type="checkbox" checked={form.secure} onChange={(event) => update("secure", event.target.checked)} /><span>Connessione SSL/TLS diretta</span></label>
         <div><label className="form-label" htmlFor="email-smtp-user">Nome utente SMTP</label><input className="form-control" id="email-smtp-user" value={form.username} onChange={(event) => update("username", event.target.value)} autoComplete="username" required /></div>
-        <div><label className="form-label" htmlFor="email-smtp-password">Password SMTP</label><input className="form-control" id="email-smtp-password" type="password" value={form.password} onChange={(event) => update("password", event.target.value)} placeholder={hasPassword ? "Lascia vuoto per non modificarla" : "Password o password per app"} autoComplete="new-password" required={!hasPassword} /></div>
+        <div><label className="form-label" htmlFor="email-smtp-password">Password SMTP</label><PasswordInput className="form-control" id="email-smtp-password" type="password" value={form.password} onChange={(event) => update("password", event.target.value)} placeholder={hasPassword ? "Lascia vuoto per non modificarla" : "Password o password per app"} autoComplete="new-password" required={!hasPassword} /></div>
         <div><label className="form-label" htmlFor="email-from-name">Nome mittente</label><input className="form-control" id="email-from-name" value={form.fromName} onChange={(event) => update("fromName", event.target.value)} required /></div>
         <div><label className="form-label" htmlFor="email-from-address">Email mittente</label><input className="form-control" id="email-from-address" type="email" value={form.fromEmail} onChange={(event) => update("fromEmail", event.target.value)} placeholder="nome@example.com" required /></div>
         <div><label className="form-label" htmlFor="email-reply-to">Rispondi a <span className="text-secondary">(facoltativo)</span></label><input className="form-control" id="email-reply-to" type="email" value={form.replyTo} onChange={(event) => update("replyTo", event.target.value)} /></div>

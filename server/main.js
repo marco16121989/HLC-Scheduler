@@ -1,3 +1,5 @@
+import { createAccountPolicy } from './account-policy.js';
+import { getLoginPasswordError } from '../imports/api/loginPassword.js';
 import { Meteor } from "meteor/meteor";
 import { prepareDoctorHlc30Records } from '../imports/api/doctorHlc30.js';
 import { MongoInternals } from 'meteor/mongo';
@@ -51,10 +53,11 @@ import { buildAdminCasCounts, groupUserCountsByCas } from "../imports/utils/admi
 import { buildDatabaseStorageSummary } from "../imports/utils/databaseStorage.js";
 import { PATIENT_REPORT_FIELDS } from "../imports/api/activityReports.js";
 
-const softwareAccess=createSoftwareAccess({Meteor,Accounts,SoftwareAccessCollection});
+const accountPolicy=createAccountPolicy({Meteor,Accounts});
+const softwareAccess=createSoftwareAccess({Meteor,Accounts,SoftwareAccessCollection,assertUserReady:accountPolicy.assertAllowed});
 softwareAccess.register();
-const registerHlcMethods=methods=>Meteor.methods(softwareAccess.guardMethods(methods));
-const publishHlc=(name,publish)=>Meteor.publish(name,softwareAccess.guardPublication(publish));
+const registerHlcMethods=methods=>Meteor.methods(accountPolicy.guardMethods(softwareAccess.guardMethods(methods)));
+const publishHlc=(name,publish)=>Meteor.publish(name,accountPolicy.guardPublication(softwareAccess.guardPublication(publish)));
 
 const usefulFileExtensions = new Set([
   "pdf", "jpg", "jpeg", "png", "gif", "webp", "doc", "docx", "odt", "rtf", "txt",
@@ -582,6 +585,8 @@ Accounts.validateLoginAttempt((attempt) => {
   }
   return attempt.allowed;
 });
+
+accountPolicy.register();
 
 publishHlc("hlc-data", async function publishHlcData(resources = []) {
   if (!this.userId) {
@@ -2029,16 +2034,9 @@ registerHlcMethods(patientDeviceMethods({
       password: String,
       hospitalAssignments: [Object],
     });
-    const username = formatUserName(data.username);
-    if (!username) {
-      throw new Meteor.Error("username-required", "Il nome utente è obbligatorio.");
-    }
-    const duplicate = await Meteor.users.findOneAsync({
-      username: { $regex: `^${username.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, $options: "i" },
-      _id: { $ne: this.userId },
-    });
-    if (duplicate) {
-      throw new Meteor.Error("username-exists", "Il nome utente è già in uso.");
+    const actor = await Meteor.users.findOneAsync(this.userId);
+    if (data.username !== actor.username) {
+      throw new Meteor.Error("username-locked", "Il nome utente non è modificabile.");
     }
     const email = data.email.trim().toLowerCase();
     if (email && !emailPattern.test(email)) {
@@ -2047,7 +2045,6 @@ registerHlcMethods(patientDeviceMethods({
     if (data.emailNotifications && !email) {
       throw new Meteor.Error("email-required", "Inserisci un indirizzo email per attivare le notifiche via email.");
     }
-    const actor = await Meteor.users.findOneAsync(this.userId);
     const actorPresidentId = actor.profile?.role === "Presidente"
       ? actor._id
       : actor.profile?.presidentId || actor.profile?.associationId || "";
@@ -2070,10 +2067,13 @@ registerHlcMethods(patientDeviceMethods({
       );
       return { hospitalId: assignment.hospitalId, departmentIds: validDepartmentIds };
     });
+    if (data.password) {
+      const passwordError = getLoginPasswordError(data.password);
+      if (passwordError) throw new Meteor.Error("invalid-password", passwordError);
+    }
     const firstAssignment = hospitalAssignments[0];
     await Meteor.users.updateAsync(this.userId, {
       $set: {
-        username,
         "profile.firstName": data.firstName.trim(),
         "profile.lastName": data.lastName.trim(),
         "profile.email": email,
@@ -2085,9 +2085,6 @@ registerHlcMethods(patientDeviceMethods({
       },
     });
     if (data.password) {
-      if (data.password.length < 4) {
-        throw new Meteor.Error("password-too-short", "La password deve contenere almeno 4 caratteri.");
-      }
       await Accounts.setPasswordAsync(this.userId, data.password, { logout: false });
     }
   },
@@ -2573,10 +2570,10 @@ registerHlcMethods(patientDeviceMethods({
     const retainedIds = [];
     for (const record of records) {
       check(record.username, String);
-      const username = formatUserName(record.username);
       let account = record.id
         ? await Meteor.users.findOneAsync(record.id)
         : null;
+      const username = account ? record.username : formatUserName(record.username);
       if (isProtectedPresidentAccount(account) && record.role !== "Presidente") {
         throw new Meteor.Error("protected-president", "L'account del Presidente non può cambiare ruolo o essere eliminato.");
       }
@@ -2606,6 +2603,13 @@ registerHlcMethods(patientDeviceMethods({
       if (account && !canManage(userView(account))) {
         retainedIds.push(account._id);
         continue;
+      }
+
+      // 1234 rimane disponibile per l'assegnazione della password temporanea:
+      // il titolare dovrà sceglierne una personale al primo accesso.
+      if (record.password && record.password !== '1234') {
+        const passwordError = getLoginPasswordError(record.password);
+        if (passwordError) throw new Meteor.Error('invalid-password', passwordError);
       }
 
       const profile = {
@@ -2663,6 +2667,7 @@ registerHlcMethods(patientDeviceMethods({
         continue;
       }
 
+      if (username !== account.username) throw new Meteor.Error("username-locked", "Il nome utente non è modificabile.");
       const changed =
         hasUserProfileChanges(account, username, profile) ||
         Boolean(record.password);
@@ -2693,7 +2698,7 @@ registerHlcMethods(patientDeviceMethods({
 
 registerPatientBackups({PatientsCollection,NotificationsCollection,getActorPresidentId,
   getMongoDb:()=>MongoInternals.defaultRemoteCollectionDriver().mongo.db,
-  guardMethods:softwareAccess.guardMethods,
+  guardMethods:methods=>accountPolicy.guardMethods(softwareAccess.guardMethods(methods)),
   isImpersonating:connectionId=>impersonationConnectionTokens.has(connectionId)});
 
 const ensurePerformanceIndexes = async () => {
@@ -2756,14 +2761,6 @@ const runServerMaintenance = async () => {
       console.warn(
         "HLC_ADMIN_PASSWORD non configurata: viene usata la password di sviluppo predefinita.",
       );
-    }
-  }
-
-  const users = await Meteor.users.find({}, { fields: { username: 1 } }).fetchAsync();
-  for (const user of users) {
-    const formattedUsername = formatUserName(user.username);
-    if (formattedUsername && formattedUsername !== user.username) {
-      await Meteor.users.updateAsync(user._id, { $set: { username: formattedUsername } });
     }
   }
 

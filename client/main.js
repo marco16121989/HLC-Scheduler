@@ -1,3 +1,4 @@
+import { InitialPasswordBoundary } from './templates/InitialPasswordChange.js';
 import { AppErrorBoundary } from './templates/AppErrorBoundary.js';
 import { createRoot } from "react-dom/client";
 import { Meteor } from "meteor/meteor";
@@ -33,7 +34,7 @@ Meteor.startup(() => {
     globalThis.__hlcSchedulerReactRoot ||
     (globalThis.__hlcSchedulerReactRoot = createRoot(container));
 
-  root.render(<AppErrorBoundary><SoftwareAccessBoundary><App /><PatientBackups /><PatientSavingDialog /></SoftwareAccessBoundary></AppErrorBoundary>);
+  root.render(<AppErrorBoundary><InitialPasswordBoundary><SoftwareAccessBoundary><App /><PatientBackups /><PatientSavingDialog /></SoftwareAccessBoundary></InitialPasswordBoundary></AppErrorBoundary>);
   const installPromptRoot =
     globalThis.__hlcSchedulerInstallPromptRoot ||
     (globalThis.__hlcSchedulerInstallPromptRoot = (() => {

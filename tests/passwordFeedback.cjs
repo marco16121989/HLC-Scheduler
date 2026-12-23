@@ -57,6 +57,7 @@ test('backup unlock form retains the entered credential on failure and clears it
   if(name==='meteor/meteor')return {Meteor:{user:()=>({_id:'operator',profile:{role:'CAS'}})}};
   if(name==='meteor/react-meteor-data')return {useTracker:fn=>fn()};
   if(name.endsWith('vault.js'))return vault;
+  if(name.endsWith('PasswordInput.js'))return {PasswordInput:props=>React.createElement('input',props)};
   if(name.endsWith('PasswordFeedback.js'))return {PasswordFeedback:()=>null};
   if(name.endsWith('passwordPolicy.js'))return {getBackupPasswordValidation:()=>({valid:false}),BACKUP_PASSWORD_MIN_LENGTH:6};
   if(name.endsWith('.css'))return {};

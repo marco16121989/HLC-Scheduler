@@ -1,3 +1,4 @@
+import { PasswordInput } from '../templates/PasswordInput.js';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Meteor } from 'meteor/meteor';
 import { useTracker } from 'meteor/react-meteor-data';
@@ -54,9 +55,9 @@ export function PatientBackups() {
       {current.phase==='initialize' && <>
         <p>Scegli una password dedicata al backup, diversa dalla password di accesso al gestionale. Comunicala solo agli operatori CAS autorizzati e conserva il codice di recupero separatamente.</p>
         <label className="form-label" htmlFor="backup-first-password">Password del backup</label>
-        <input id="backup-first-password" type="password" autoComplete="new-password" className="form-control" minLength={BACKUP_PASSWORD_MIN_LENGTH} maxLength={256} aria-describedby="backup-first-feedback" aria-invalid={!!password && !passwordValidation.valid} disabled={busy} value={password} onChange={event=>setPassword(event.target.value)} />
+        <PasswordInput id="backup-first-password" type="password" autoComplete="new-password" className="form-control" minLength={BACKUP_PASSWORD_MIN_LENGTH} maxLength={256} aria-describedby="backup-first-feedback" aria-invalid={!!password && !passwordValidation.valid} disabled={busy} value={password} onChange={event=>setPassword(event.target.value)} />
         <label className="form-label mt-3" htmlFor="backup-first-password-confirm">Conferma password</label>
-        <input id="backup-first-password-confirm" type="password" autoComplete="new-password" className="form-control" minLength={BACKUP_PASSWORD_MIN_LENGTH} maxLength={256} aria-describedby="backup-first-feedback" aria-invalid={!!confirmation && password!==confirmation} disabled={busy} value={confirmation} onChange={event=>setConfirmation(event.target.value)} />
+        <PasswordInput id="backup-first-password-confirm" type="password" autoComplete="new-password" className="form-control" minLength={BACKUP_PASSWORD_MIN_LENGTH} maxLength={256} aria-describedby="backup-first-feedback" aria-invalid={!!confirmation && password!==confirmation} disabled={busy} value={confirmation} onChange={event=>setConfirmation(event.target.value)} />
         <PasswordFeedback password={password} confirmation={confirmation} id="backup-first-feedback" />
         {!newCode?<button className="btn btn-outline-primary" disabled={busy || !passwordValidation.valid || password!==confirmation} onClick={()=>setNewCode(vault.createCode())}>Genera codice di recupero</button>:<>
           <label className="form-label">Codice di recupero del CAS<textarea readOnly className="form-control" value={newCode}/></label>
@@ -69,7 +70,7 @@ export function PatientBackups() {
         <p>{isGvp && !sharedArchive?'Questo server usa ancora i codici personali GVP. Completa l’aggiornamento del gestionale per usare la password del CAS.':'Questo dispositivo non ha ancora la chiave per aprire il backup. '+(current.status?.passwordAccess?'Inserisci la password del backup ricevuta dal tuo CAS oppure il codice di recupero.':'Inserisci il codice di recupero ricevuto dal tuo CAS.')}</p>
         {isGvp && sharedArchive && <p>Carichi il backup completo del CAS, ma nel gestionale vedrai solo i pazienti assegnati a te e le informazioni condivise con il GVP.</p>}
         <label className="form-label" htmlFor="patient-backup-code">{isGvp && !sharedArchive?'Codice personale GVP precedente':current.status?.passwordAccess?'Password del backup o codice di recupero':'Codice di recupero del CAS'}</label>
-        <input id="patient-backup-code" type="password" className="form-control" autoComplete="off" value={code} onChange={event=>setCode(event.target.value)} required/>
+        <PasswordInput id="patient-backup-code" type="password" className="form-control" autoComplete="off" value={code} onChange={event=>setCode(event.target.value)} required/>
         <button className="btn btn-primary" disabled={busy}>Carica backup</button>
       </form>}
       {current.phase==='migration' && <>

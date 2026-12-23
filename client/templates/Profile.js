@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
+import { PasswordInput } from './PasswordInput.js';
+import { useEffect, useRef, useState } from "react";
 import { Meteor } from "meteor/meteor";
-import { formatUserName } from "/imports/utils/formatUserName";
+import { getLoginPasswordError } from '../../imports/api/loginPassword.js';
+import { LoginPasswordFeedback } from './LoginPasswordFeedback.js';
 
 const formFromUser = (user) => ({
   username: user.username || "",
@@ -22,6 +24,9 @@ export const Profile = ({ currentUser, hospitals = [] }) => {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [saving, setSaving] = useState(false);
+  const [errorField,setErrorField]=useState("");
+  const feedbackRef=useRef(null);
+  const profileSnapshot=JSON.stringify(formFromUser(currentUser));
   const [hospitalModalOpen, setHospitalModalOpen] = useState(false);
   const [assignmentsBeforeEdit, setAssignmentsBeforeEdit] = useState([]);
   const availableHospitals = currentUser.role === "Admin"
@@ -37,12 +42,24 @@ export const Profile = ({ currentUser, hospitals = [] }) => {
 
   useEffect(() => {
     setForm((current) => ({ ...formFromUser(currentUser), password: current.password, confirmPassword: current.confirmPassword }));
-  }, [currentUser]);
+  }, [currentUser.id, profileSnapshot]);
+
+  useEffect(()=>{
+    if(!error && !success)return;
+    feedbackRef.current?.scrollIntoView?.({behavior:'smooth',block:'center'});
+    feedbackRef.current?.focus({preventScroll:true});
+  },[error,success]);
+  const fail=(message,field="")=>{setSuccess("");setErrorField(field);setError(message);};
+  const fieldFeedback=name=>({
+    'aria-invalid':errorField===name || undefined,
+    'aria-describedby':errorField===name?'profile-save-feedback':undefined,
+  });
 
   const update = (event) => {
     const { name, type, checked, value } = event.target;
     setForm((current) => ({ ...current, [name]: type === "checkbox" ? checked : value }));
     setError("");
+    setErrorField("");
     setSuccess("");
   };
 
@@ -93,17 +110,20 @@ export const Profile = ({ currentUser, hospitals = [] }) => {
 
   const handleSubmit = (event) => {
     event.preventDefault();
-    if (!form.username.trim()) {
-      setError("Il nome utente è obbligatorio.");
-      return;
+    if(saving)return;
+    setError("");setSuccess("");setErrorField("");
+    if (!form.username.trim())return fail("Il nome utente è obbligatorio.","username");
+    const email=form.email.trim();
+    if(email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return fail("Inserisci un indirizzo email valido.","email");
+    if(form.emailNotifications && !email)return fail("Inserisci un indirizzo email per attivare le notifiche via email.","email");
+    if (form.password) {
+      const passwordError = getLoginPasswordError(form.password);
+      if (passwordError) return fail(passwordError, 'password');
     }
-    if (form.password !== form.confirmPassword) {
-      setError("Le password non coincidono.");
-      return;
-    }
+    if (form.password !== form.confirmPassword)return fail("Le password non coincidono.","confirmPassword");
     setSaving(true);
     Meteor.call("hlc.updateMyProfile", {
-      username: formatUserName(form.username),
+      username: currentUser.username,
       firstName: form.firstName,
       lastName: form.lastName,
       email: form.email,
@@ -114,7 +134,8 @@ export const Profile = ({ currentUser, hospitals = [] }) => {
     }, (methodError) => {
       setSaving(false);
       if (methodError) {
-        setError(methodError.reason || "Impossibile aggiornare il profilo.");
+        const fields={"username-exists":"username","username-required":"username","invalid-email":"email","email-required":"email","invalid-password":"password"};
+        fail(methodError.reason || "Impossibile aggiornare il profilo. Controlla la connessione e riprova.",fields[methodError.error]);
         return;
       }
       setForm((current) => ({ ...current, password: "", confirmPassword: "" }));
@@ -131,16 +152,14 @@ export const Profile = ({ currentUser, hospitals = [] }) => {
             <div className="profile-avatar" aria-hidden="true">{(form.firstName || form.username || "U").charAt(0).toUpperCase()}</div>
             <div><h2 className="card-title mb-1">{[form.firstName, form.lastName].filter(Boolean).join(" ") || form.username}</h2><span className="badge text-bg-primary">{currentUser.role}</span></div>
           </div>
-          <form onSubmit={handleSubmit}>
+          <form onSubmit={handleSubmit} noValidate>
             <div className="card-body">
-              {error && <div className="alert alert-danger" role="alert">{error}</div>}
-              {success && <div className="alert alert-success" role="status">{success}</div>}
               <div className="row g-3">
                 <div className="col-12 col-md-6"><label className="form-label" htmlFor="profile-first-name">Nome</label><input className="form-control" id="profile-first-name" name="firstName" value={form.firstName} onChange={update} /></div>
                 <div className="col-12 col-md-6"><label className="form-label" htmlFor="profile-last-name">Cognome</label><input className="form-control" id="profile-last-name" name="lastName" value={form.lastName} onChange={update} /></div>
-                <div className="col-12 col-md-6"><label className="form-label" htmlFor="profile-username">Nome utente</label><input className="form-control" id="profile-username" name="username" value={form.username} onChange={update} autoComplete="username" required /></div>
+                <div className="col-12 col-md-6"><label className="form-label" htmlFor="profile-username">Nome utente</label><input className="form-control" id="profile-username" name="username" {...fieldFeedback("username")} value={form.username} readOnly autoComplete="username" /><small className="text-secondary">Il nome utente non è modificabile.</small></div>
                 <div className="col-12 col-md-6"><label className="form-label" htmlFor="profile-role">Ruolo</label><input className="form-control" id="profile-role" value={currentUser.role} readOnly disabled /></div>
-                <div className="col-12 col-md-6"><label className="form-label" htmlFor="profile-email">E-mail</label><input className="form-control" id="profile-email" name="email" type="email" value={form.email} onChange={update} autoComplete="email" /></div>
+                <div className="col-12 col-md-6"><label className="form-label" htmlFor="profile-email">E-mail</label><input className="form-control" id="profile-email" name="email" {...fieldFeedback("email")} type="email" value={form.email} onChange={update} autoComplete="email" /></div>
                 <div className="col-12 col-md-6"><label className="form-label" htmlFor="profile-phone">Telefono</label><input className="form-control" id="profile-phone" name="phone" type="tel" value={form.phone} onChange={update} autoComplete="tel" /></div>
               </div>
               {["Presidente", "CAS"].includes(currentUser.role) && <><hr className="my-4" />
@@ -184,11 +203,13 @@ export const Profile = ({ currentUser, hospitals = [] }) => {
               <hr className="my-4" />
               <h3 className="h6">Cambia password</h3><p className="text-secondary small">Lascia entrambi i campi vuoti per mantenere la password attuale.</p>
               <div className="row g-3">
-                <div className="col-12 col-md-6"><label className="form-label" htmlFor="profile-password">Nuova password</label><input className="form-control" id="profile-password" name="password" type="password" value={form.password} onChange={update} minLength="4" autoComplete="new-password" /></div>
-                <div className="col-12 col-md-6"><label className="form-label" htmlFor="profile-confirm-password">Conferma password</label><input className="form-control" id="profile-confirm-password" name="confirmPassword" type="password" value={form.confirmPassword} onChange={update} minLength="4" autoComplete="new-password" /></div>
+                <div className="col-12 col-md-6"><label className="form-label" htmlFor="profile-password">Nuova password</label><PasswordInput className="form-control" id="profile-password" name="password" {...fieldFeedback("password")} type="password" value={form.password} onChange={update} minLength="6" autoComplete="new-password" />{form.password && <LoginPasswordFeedback password={form.password} />}</div>
+                <div className="col-12 col-md-6"><label className="form-label" htmlFor="profile-confirm-password">Conferma password</label><PasswordInput className="form-control" id="profile-confirm-password" name="confirmPassword" {...fieldFeedback("confirmPassword")} type="password" value={form.confirmPassword} onChange={update} minLength="6" autoComplete="new-password" /></div>
               </div>
             </div>
-            <div className="card-footer text-end"><button className="btn btn-primary" type="submit" disabled={saving}>{saving ? "Salvataggio…" : "Salva profilo"}</button></div>
+            <div className="card-footer text-end">
+              {(error || success) && <div ref={feedbackRef} id="profile-save-feedback" tabIndex={-1} className={"alert text-start "+(error?"alert-danger":"alert-success")} role={error?"alert":"status"} aria-atomic="true">{error || success}</div>}
+              <button className="btn btn-primary" type="submit" disabled={saving}>{saving ? "Salvataggio…" : "Salva profilo"}</button></div>
           </form>
         </section>
       </div></div></div></div>

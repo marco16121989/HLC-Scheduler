@@ -1,5 +1,5 @@
 // Il controllo è applicato sul server anche alle sessioni già autenticate.
-export function createSoftwareAccess({Meteor,Accounts,SoftwareAccessCollection}) {
+export function createSoftwareAccess({Meteor,Accounts,SoftwareAccessCollection,assertUserReady=async()=>{}}) {
   const defaultMessage='Il gestionale è temporaneamente sospeso per un aggiornamento. Riprova tra poco.';
   const read=()=>SoftwareAccessCollection.findOneAsync('global');
   const denied=state=>new Meteor.Error('software-blocked',state?.message || defaultMessage);
@@ -49,6 +49,7 @@ export function createSoftwareAccess({Meteor,Accounts,SoftwareAccessCollection})
     });
     Meteor.methods({
       async 'hlc.setSoftwareAccess'(input) {
+        await assertUserReady(this.userId);
         const admin=this.userId && await Meteor.users.findOneAsync(this.userId,{fields:{profile:1}});
         if(admin?.profile?.role!=='Admin' || admin.profile.disabled)throw new Meteor.Error('not-authorized','Operazione riservata agli amministratori.');
         if(!input || typeof input.blocked!=='boolean' || typeof input.message!=='string' || input.message.length>500 ||

@@ -1,3 +1,5 @@
+import { PasswordInput } from './PasswordInput.js';
+import { getLoginPasswordError, LOGIN_PASSWORD_MESSAGE } from '../../imports/api/loginPassword.js';
 import { useEffect, useRef, useState } from "react";
 import { Meteor } from "meteor/meteor";
 import { formatUserName } from "/imports/utils/formatUserName";
@@ -326,7 +328,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
 
   const handleSubmit = async (event) => {
     event.preventDefault();
-    const username = formatUserName(form.username);
+    const username = isEditing ? form.username : formatUserName(form.username);
     const role = availableRoles.includes(form.role) ? form.role : availableRoles[0];
     const presidentId = isTeamManager
       ? managerPresidentId || getDefaultPresidentId(role, manager, users)
@@ -397,6 +399,11 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
     if (!isEditing && !form.password) {
       setError("Inserisci una password.");
       return;
+    }
+
+    if (form.password && form.password !== "1234") {
+      const passwordError = getLoginPasswordError(form.password);
+      if (passwordError) { setError(passwordError); return; }
     }
 
     const resolvedPresidentId = role === "GVP" && !validPresidentId
@@ -858,6 +865,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
                       <input
                         className="form-control"
                         id="user-username"
+                        readOnly={isEditing}
                         name="username"
                         type="text"
                         value={form.username}
@@ -1013,7 +1021,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
                       <label className="form-label" htmlFor="user-password">
                         Password
                       </label>
-                      <input
+                      <PasswordInput
                         className="form-control"
                         id="user-password"
                         name="password"
@@ -1023,6 +1031,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
                         autoComplete="new-password"
                         required={!isEditing}
                       />
+                      <div className="form-text">{LOGIN_PASSWORD_MESSAGE} Puoi assegnare 1234 come password temporanea da cambiare al primo accesso.</div>
                       {isEditing && (
                         <div className="form-text">
                           Lascia vuoto per mantenere la password attuale.

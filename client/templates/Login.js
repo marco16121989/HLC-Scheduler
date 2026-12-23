@@ -1,3 +1,4 @@
+import { PasswordInput } from './PasswordInput.js';
 import { Meteor } from "meteor/meteor";
 import { useState } from "react";
 import { useSoftwareAccess } from "./SoftwareAccess.js";
@@ -44,7 +45,7 @@ export const Login = ({ theme, onToggleTheme }) => {
             </label>
             <label className="field-label">
               Password
-              <input
+              <PasswordInput
                 type="password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}

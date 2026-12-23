@@ -21,14 +21,12 @@ import {
   SupportRequestsCollection,
   UsefulFilesCollection,
 } from "/imports/api/links";
-import { formatUserName } from "/imports/utils/formatUserName";
 import { usePushNotifications } from "./usePushNotifications.js";
 import { ConfirmDialogHost } from "./ConfirmDialog.js";
 
 const toClientRecord = ({ _id, profile, ...record }) => ({
   id: _id,
   ...record,
-  ...(record.username ? { username: formatUserName(record.username) } : {}),
   ...(profile || {}),
 });
 

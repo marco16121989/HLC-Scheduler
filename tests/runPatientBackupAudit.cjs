@@ -14,3 +14,10 @@ require('./doctorAssignments.cjs');
 })().catch(error=>{console.error(error);process.exitCode=1;});
 
 require('./browserStartup.cjs');
+
+require('./accountPolicy.cjs');
+require('./profileFeedback.cjs');
+
+require('./loginPassword.cjs');
+
+require('./passwordVisibility.cjs');
