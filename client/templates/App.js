@@ -1,3 +1,4 @@
+import { browserPreferences } from '../browserPreferences.js';
 import { Meteor } from "meteor/meteor";
 import { Accounts } from "meteor/accounts-base";
 import { useTracker } from "meteor/react-meteor-data";
@@ -49,21 +50,21 @@ export const App = () => {
   const [loginMessageIndex, setLoginMessageIndex] = useState(0);
   const loginMessagesShownUserRef = useRef("");
   const [theme, setTheme] = useState(() => {
-    const savedTheme = globalThis.localStorage?.getItem("hlc-theme");
+    const savedTheme = browserPreferences.getItem("hlc-theme");
     if (savedTheme === "light" || savedTheme === "dark") return savedTheme;
     return globalThis.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
   });
   const [fontSize, setFontSize] = useState(() => {
-    const savedFontSize = globalThis.localStorage?.getItem("hlc-font-size");
+    const savedFontSize = browserPreferences.getItem("hlc-font-size");
     return ["xsmall", "small", "normal", "large", "xlarge"].includes(savedFontSize)
       ? savedFontSize
       : "normal";
   });
   const [highContrast, setHighContrast] = useState(
-    () => globalThis.localStorage?.getItem("hlc-high-contrast") === "true",
+    () => browserPreferences.getItem("hlc-high-contrast") === "true",
   );
   const [boldText, setBoldText] = useState(
-    () => globalThis.localStorage?.getItem("hlc-bold-text") === "true",
+    () => browserPreferences.getItem("hlc-bold-text") === "true",
   );
 
   useEffect(() => {
@@ -122,30 +123,30 @@ export const App = () => {
 
   useEffect(() => {
     document.documentElement.lang = "it";
-    globalThis.localStorage?.removeItem("hlc-language");
+    browserPreferences.removeItem("hlc-language");
   }, []);
 
   useEffect(() => {
     document.documentElement.setAttribute("data-bs-theme", theme);
     document.body.setAttribute("data-bs-theme", theme);
     document.documentElement.lang = "it";
-    globalThis.localStorage?.removeItem("hlc-language");
-    globalThis.localStorage?.setItem("hlc-theme", theme);
+    browserPreferences.removeItem("hlc-language");
+    browserPreferences.setItem("hlc-theme", theme);
   }, [theme]);
 
   useEffect(() => {
     document.documentElement.setAttribute("data-app-font-size", fontSize);
-    globalThis.localStorage?.setItem("hlc-font-size", fontSize);
+    browserPreferences.setItem("hlc-font-size", fontSize);
   }, [fontSize]);
 
   useEffect(() => {
     document.documentElement.setAttribute("data-high-contrast", String(highContrast));
-    globalThis.localStorage?.setItem("hlc-high-contrast", String(highContrast));
+    browserPreferences.setItem("hlc-high-contrast", String(highContrast));
   }, [highContrast]);
 
   useEffect(() => {
     document.documentElement.setAttribute("data-bold-text", String(boldText));
-    globalThis.localStorage?.setItem("hlc-bold-text", String(boldText));
+    browserPreferences.setItem("hlc-bold-text", String(boldText));
   }, [boldText]);
 
 

@@ -1,0 +1,36 @@
+{
+  "operation": "reset-backup-siena-grosseto",
+  "completedAt": "2026-12-23T08:51:45.768Z",
+  "database": "test",
+  "host": "b41f69a94e2f-3.us-mongodb.galaxy-cloud.io",
+  "casId": "Mg5DvNe2nHx4gfhHH",
+  "deletedArchives": 1,
+  "deletedHistory": 5,
+  "deletedChunks": 6,
+  "remainingArchives": 0,
+  "remainingChunks": 0,
+  "patientsBefore": 31,
+  "patientsAfter": 31,
+  "patientsUnchanged": true,
+  "patientDigest": "1c350943862251dd527566590b0fbd19849f5b7fc532c597fa794dd15f5a9d64",
+  "otherArchivesBefore": 1,
+  "otherArchivesAfter": 1,
+  "otherArchivesUnchanged": true,
+  "localBackupDirectoriesRemoved": 2,
+  "localBackupFilesRemoved": 12,
+  "localCopiesRemovedAt": "2026-12-23T08:52:17.357Z",
+  "applicationStatus": {
+    "checkedAt": "2026-12-23T08:52:57.973Z",
+    "initialized": false,
+    "passwordConfigured": false,
+    "hasVerifier": false,
+    "legacyPatients": 31,
+    "role": "Presidente",
+    "archiveDocuments": 0,
+    "archiveChunks": 0
+  },
+  "firstAccessRegressionTests": {
+    "passed": 179,
+    "failed": 0
+  }
+}

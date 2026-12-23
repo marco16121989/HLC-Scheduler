@@ -653,3 +653,26 @@ test('automatic patient merge: failed network write keeps encrypted outbox and c
   await assert.rejects(a.api.withPatientSaving(checkSession=>savePatientWithMerge({base,draft,checkSession,save:async candidate=>{attempts++;return add(a.api,candidate);},reload:()=>assert.fail('Offline must not reload'),onConflict:()=>assert.fail('Offline must not open conflict')})),/Offline/);
   assert.equal(attempts,1);assert.equal(a.api.getState().pending,true);assert.equal(a.api.getState().saving,false);assert.equal(draft.notes,'Da conservare');assert.ok(!JSON.stringify(a.cache.get(f.members[0]._id)).includes('Da conservare'));
 });
+
+
+test('first access after archive reset ignores old cached keys and offers President initialization',async t=>{
+  const f=await setup(t,{emptyArchive:true}),cache=new Map();cache.set(f.cas,{casId:f.cas,key:f.key,revision:6,records:{old:{id:'old'}}});
+  const a=f.client(f.members[0],cache);await a.api.begin(f.members[0]);
+  assert.equal(a.api.getState().phase,'initialize');assert.equal(a.patients.data.size,0);assert.equal(a.api.getState().saving,false);
+  assert.equal((await f.store.read(f.cas)),null);assert.equal(cache.get(f.cas).revision,6);
+  await a.api.initialize(cryptoTools.createCode(),'Nuova password 27!');assert.ok((await f.store.read(f.cas)).passwordAccess);
+});
+test('missing archive never asks CAS or GVP for an obsolete code, and preserves unsent local work',async t=>{
+  const f=await setup(t,{emptyArchive:true});
+  for(const account of f.members.slice(1)){
+    const cache=new Map([[account._id,{casId:f.cas,key:f.key,revision:6,records:{}}]]),client=f.client(account,cache);await client.api.begin(account);assert.equal(client.api.getState().phase,'waiting');
+  }
+  const pending={changes:{records:[{id:'unsent',box:{data:'encrypted-work'}}]}},cache=new Map([[f.cas,{casId:f.cas,key:f.key,pending,records:{}}]]),a=f.client(f.members[0],cache);await a.api.begin(f.members[0]);
+  assert.equal(a.api.getState().phase,'error');assert.match(a.api.getState().message,/modifiche non inviate/);assert.equal(cache.get(f.cas).pending.changes.records[0].id,'unsent');assert.equal(await f.store.read(f.cas),null);
+});
+test('connected device notices a removed archive, hides stale patients and returns to initialization',async t=>{
+  const f=await setup(t),a=f.client();await a.api.begin(f.members[0]);await a.api.unlock(f.code);
+  await add(a.api,{id:'old-visible',firstName:'Fittizio',lastName:'Test',presidentId:f.cas,status:'Ricoverato'});assert.equal(a.patients.data.size,1);
+  const read=f.store.read;f.store.read=async()=>null;
+  await a.api.refresh();assert.equal(a.api.getState().phase,'initialize');assert.equal(a.patients.data.size,0);f.store.read=read;
+});

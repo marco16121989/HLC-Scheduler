@@ -1,3 +1,4 @@
+import { AppErrorBoundary } from './templates/AppErrorBoundary.js';
 import { createRoot } from "react-dom/client";
 import { Meteor } from "meteor/meteor";
 import { App } from "./templates/App.js";
@@ -11,8 +12,11 @@ import "./templates/styles.css";
 const htmlModuleRecoveryKey = "hlc-html-module-recovery";
 const recoverFromHtmlModuleError = (error) => {
   const message = String(error?.message || error?.reason?.message || error?.reason || "");
-  if (!message.includes("Unexpected token '<'") || globalThis.sessionStorage?.getItem(htmlModuleRecoveryKey) === "reloading") return;
-  globalThis.sessionStorage?.setItem(htmlModuleRecoveryKey, "reloading");
+  if (!message.includes("Unexpected token '<'")) return;
+  try {
+    if (!globalThis.sessionStorage || globalThis.sessionStorage.getItem(htmlModuleRecoveryKey) === "reloading") return;
+    globalThis.sessionStorage.setItem(htmlModuleRecoveryKey, "reloading");
+  } catch { return; }
   globalThis.location.reload();
 };
 
@@ -29,7 +33,7 @@ Meteor.startup(() => {
     globalThis.__hlcSchedulerReactRoot ||
     (globalThis.__hlcSchedulerReactRoot = createRoot(container));
 
-  root.render(<SoftwareAccessBoundary><App /><PatientBackups /><PatientSavingDialog /></SoftwareAccessBoundary>);
+  root.render(<AppErrorBoundary><SoftwareAccessBoundary><App /><PatientBackups /><PatientSavingDialog /></SoftwareAccessBoundary></AppErrorBoundary>);
   const installPromptRoot =
     globalThis.__hlcSchedulerInstallPromptRoot ||
     (globalThis.__hlcSchedulerInstallPromptRoot = (() => {
@@ -37,6 +41,6 @@ Meteor.startup(() => {
       document.body.append(installPromptContainer);
       return createRoot(installPromptContainer);
     })());
-  installPromptRoot.render(<InstallAppPrompt />);
-  globalThis.setTimeout(() => globalThis.sessionStorage?.removeItem(htmlModuleRecoveryKey), 5000);
+  installPromptRoot.render(<AppErrorBoundary optional><InstallAppPrompt /></AppErrorBoundary>);
+  globalThis.setTimeout(() => {try {globalThis.sessionStorage?.removeItem(htmlModuleRecoveryKey);} catch {}}, 5000);
 });

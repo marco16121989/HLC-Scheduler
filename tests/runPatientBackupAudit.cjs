@@ -11,3 +11,5 @@ require('./casProfileFields.cjs');
     'patientStatusConfirmation','patientAssignmentUsers','gvpPatientCalendar','userProfilePermissions','calendarPatientDates'])
     await import(pathToFileURL(path.join(__dirname,name+'.test.js')));
 })().catch(error=>{console.error(error);process.exitCode=1;});
+
+require('./browserStartup.cjs');

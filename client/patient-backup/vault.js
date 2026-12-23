@@ -255,6 +255,13 @@ async function processCommands(commands) {
     }catch(error){if(device.pending)throw error;await commit([],[],[command.id]);}
   }
 }
+function requireArchiveInitialization(stored) {
+  key=null;patients.clear();databasePatients.clear();closedPatientsLoaded=false;
+  PatientsCollection.remove({});PatientReportDataCollection.remove({});PatientNotificationsCollection.remove({});
+  const pending=stored?.casId===scope() && (stored.pending || stored.gvpPending);
+  emit({phase:pending?'error':status.role==='Presidente'?'initialize':'waiting',
+    message:pending?'Il backup condiviso non è più presente, ma questo dispositivo conserva modifiche non inviate. La copia locale è conservata: verifica queste modifiche prima di creare un nuovo archivio.':''});
+}
 async function sync() {
   if(!key || !user || !status)return;
   const fresh=await readStatus();
@@ -267,6 +274,7 @@ async function sync() {
   const visibilityChanged=status.role==='GVP' && JSON.stringify(fresh.sharedFields)!==JSON.stringify(status.sharedFields);
   if(visibilityChanged)closedPatientsLoaded=false;
   status=fresh;
+  if(!fresh.initialized){requireArchiveInitialization(device);return;}
   user=Meteor.user() || user;
   if(status.databaseRecoveryRequired) {
     if(status.role!=='Presidente' || !status.canWrite) {
@@ -316,6 +324,7 @@ async function beginSession(account) {
     if(stored?.casId && stored.casId!==info.casId && (stored.pending || stored.gvpPending)) {
       emit({phase:'error',message:'Su questo dispositivo c’è una modifica in attesa del CAS precedente. È stata conservata: completa il salvataggio con il CAS precedente prima di sostituire la copia locale.'});return;
     }
+    if(!info.initialized){requireArchiveInitialization(stored);return;}
     if(stored?.casId===info.casId && stored.key) {
       if(info.role==='GVP' && usesCasKey() && stored.archiveMode!=='cas') {
         device=stored;
