@@ -252,3 +252,13 @@ test('ordinary application RPCs remain independent from backup initialization',a
   server.methods['hlc.auditNonPatient']=function(){return this.userId;};
   assert.equal(await a.callAsync('hlc.auditNonPatient'),'pres1');
 });
+
+
+test('unlock diagnostics distinguish a wrong password, a foreign recovery code and later browser failures',async t=>{
+ const {server,code}=await firstAccess(t);
+ const wrongPassword=await createClient(server,'cas1');await wrongPassword.begin();assert.equal(await wrongPassword.api.unlock('Password diversa 88!'),false);assert.match(wrongPassword.api.getState().message,/HLC-BKP-01/);
+ const wrongCode=await createClient(server,'cas1');await wrongCode.begin();assert.equal(await wrongCode.api.unlock(createCode()),false);assert.match(wrongCode.api.getState().message,/HLC-BKP-02/);
+ const storage=await createClient(server,'cas1');await storage.begin();storage.failWrite();assert.equal(await storage.api.unlock(code),false);assert.match(storage.api.getState().message,/codice è stato verificato/);assert.match(storage.api.getState().message,/HLC-BKP-03/);
+ const remote=await createClient(server,'cas1');await remote.begin();remote.failBefore('Load');assert.equal(await remote.api.unlock(code),false);assert.match(remote.api.getState().message,/accesso è stato verificato/);assert.match(remote.api.getState().message,/HLC-BKP-05/);
+ const success=await createClient(server,'cas1');await success.begin();assert.equal(await success.api.unlock(code),true);assert.equal(success.api.getState().phase,'ready');
+});

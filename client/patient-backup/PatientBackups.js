@@ -65,7 +65,7 @@ export function PatientBackups() {
           <button className="btn btn-primary" disabled={busy || !codeSaved || !passwordValidation.valid || password!==confirmation} onClick={()=>run(async()=>{if(await vault.initialize(newCode,password)){setNewCode('');setPassword('');setConfirmation('');}})}>Ho conservato il codice, prepara il backup</button>
         </>}
       </>}
-      {current.phase==='unlock' && <form onSubmit={event=>{event.preventDefault();run(async()=>{await vault.unlock(code);setCode('');});}}>
+      {current.phase==='unlock' && <form onSubmit={event=>{event.preventDefault();run(async()=>{if(await vault.unlock(code))setCode('');});}}>
         <p>{isGvp && !sharedArchive?'Questo server usa ancora i codici personali GVP. Completa l’aggiornamento del gestionale per usare la password del CAS.':'Questo dispositivo non ha ancora la chiave per aprire il backup. '+(current.status?.passwordAccess?'Inserisci la password del backup ricevuta dal tuo CAS oppure il codice di recupero.':'Inserisci il codice di recupero ricevuto dal tuo CAS.')}</p>
         {isGvp && sharedArchive && <p>Carichi il backup completo del CAS, ma nel gestionale vedrai solo i pazienti assegnati a te e le informazioni condivise con il GVP.</p>}
         <label className="form-label" htmlFor="patient-backup-code">{isGvp && !sharedArchive?'Codice personale GVP precedente':current.status?.passwordAccess?'Password del backup o codice di recupero':'Codice di recupero del CAS'}</label>

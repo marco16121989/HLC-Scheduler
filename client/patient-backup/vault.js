@@ -379,16 +379,20 @@ export async function initialize(code,password) {
 export async function unlock(credential) {
   const owner=user?._id,casId=status?.casId,session=generation;
   const sameSession=()=>owner && Meteor.userId()===owner && user?._id===owner && generation===session;
+  let step='status';
   emit({phase:'loading',message:'Apertura e verifica del backup cifrato…'});
   try {
     status=await readStatus();let code=credential;
     if(!sameSession() || status.casId!==casId)throw new Error('La sessione è cambiata. Accedi nuovamente.');
+    step='credential';
     if(usesCasKey() && status.passwordAccess) {
       try{code=await openPasswordAccess(credential,status.passwordAccess,scope());}
       catch(error){if(!/^HLC1-[A-Za-z0-9+/]{43}=$/.test(String(credential).trim()))throw error;}
     }
     const k=await keyFromCode(code);
+    step='verifier';
     await decrypt(k,status.verifier,usesCasKey()?scope()+':verifier':scope()+':gvp:'+user._id);
+    step='local-read';
     const previous=device || await readDevice(owner);let previousReads={};
     if(previous?.casId && previous.casId!==scope() && (previous.pending || previous.gvpPending))
       throw new Error('Una modifica del CAS precedente è ancora conservata sul dispositivo. Completa prima quel salvataggio; la copia locale non è stata sovrascritta.');
@@ -398,6 +402,7 @@ export async function unlock(credential) {
     }
     const pending=previous?.pending || null;
     if(pending) {
+      step='pending';
       if(status.role==='GVP')throw new Error('È presente una modifica locale da conservare. Contatta il CAS prima di cambiare copia.');
       const candidates=[...(pending.changes.records || []).map(record=>({...record,recipient:'cas'})),
         ...(pending.changes.archives || []).filter(record=>!record.deleted).map(record=>({...record,recipient:'archive-pending'}))];
@@ -409,14 +414,30 @@ export async function unlock(credential) {
       }
     }
     if(!sameSession())throw new Error('La sessione è cambiata. Accedi nuovamente.');
+    step='local-save';
     key=k;patients=new Map();reads=previousReads;databasePatients=new Map();closedPatientsLoaded=false;
     device={revision:0,records:{},pending,casId:scope(),archiveMode:usesCasKey()?'cas':'gvp',passwordAccess:status.passwordAccess || null};
     if(status.role==='GVP' && previous?.gvpPending)device.gvpPending=previous.gvpPending;
     if(Object.keys(reads).length)device.reads=await seal(reads,'reads',1);
     if(!sameSession())throw sessionError();
-    await persist();await exclusive(sync);
-    navigator.storage?.persist?.().catch(()=>{});
-  } catch(error) {if(!sameSession())return;key=null;emit({phase:'unlock',message:error.reason || error.message || 'Password o codice non corretto per questo archivio.'});}
+    await persist();step='sync';await exclusive(sync);
+    try {navigator.storage?.persist?.()?.catch?.(()=>{});}catch{/* Persistence permission is optional; the encrypted local write above is required. */}
+    return !!key && ['ready','migration','waiting'].includes(state.phase);
+  } catch(error) {
+    if(!sameSession())return false;
+    const failures={
+      status:['00','Impossibile verificare l’archivio condiviso. Controlla la connessione e riprova.'],
+      credential:['01','Password del backup non corretta oppure formato del codice di recupero non valido.'],
+      verifier:['02','Non è stato possibile verificare il codice per questo archivio. Controlla che il codice di recupero appartenga a questo CAS.'],
+      'local-read':['03','Il codice è stato verificato, ma il browser non riesce a leggere la copia locale. Contatta l’assistenza senza cancellare i dati del sito.'],
+      pending:['04','Il codice è stato verificato, ma ci sono modifiche locali in attesa che non è stato possibile recuperare. Conserva questo dispositivo e contatta l’assistenza.'],
+      'local-save':['03','Il codice è stato verificato, ma il browser non riesce a salvare la copia locale. Verifica lo spazio disponibile e le impostazioni del browser.'],
+      sync:['05','L’accesso è stato verificato, ma il caricamento o la sincronizzazione dell’archivio non sono riusciti. Controlla la connessione e contatta l’assistenza se il problema continua.'],
+    };
+    const [diagnostic,message]=failures[step];
+    key=null;emit({phase:'unlock',message:message+' [HLC-BKP-'+diagnostic+']'});
+    return false;
+  }
 }
 export async function revealBackupRecoveryCode(password) {
   return exclusive(async()=>{

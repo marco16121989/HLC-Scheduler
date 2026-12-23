@@ -46,3 +46,26 @@ test('previously configured passwords still open their archives without the new 
   assert.equal(await openPasswordAccess(oldPassword,access,'legacy'),code);
   assert.throws(()=>validateNewBackupPassword(oldPassword),/2 numeri/);
 });
+
+
+test('backup unlock form retains the entered credential on failure and clears it only after successful opening',async()=>{
+ const code=swc.transformSync(fs.readFileSync(path.join(__dirname,'../client/patient-backup/PatientBackups.js'),'utf8'),{swcrc:false,module:{type:'commonjs'},jsc:{parser:{syntax:'ecmascript',jsx:true},target:'es2022',transform:{react:{runtime:'automatic'}}}}).code;
+ const states=[];let cursor=0,result=false;const exports={};
+ const vault={getState:()=>({phase:'unlock',status:{archiveMode:'cas',passwordAccess:{}}}),subscribe:()=>()=>{},getVersion:()=>1,unlock:async()=>result};
+ vm.runInNewContext(code,{exports,require(name){
+  if(name==='react')return {...React,useEffect:()=>{},useRef:()=>({current:null}),useSyncExternalStore:()=>{},useState:initial=>{const index=cursor++;if(!(index in states))states[index]=initial;return [states[index],value=>states[index]=typeof value==='function'?value(states[index]):value];}};
+  if(name==='meteor/meteor')return {Meteor:{user:()=>({_id:'operator',profile:{role:'CAS'}})}};
+  if(name==='meteor/react-meteor-data')return {useTracker:fn=>fn()};
+  if(name.endsWith('vault.js'))return vault;
+  if(name.endsWith('PasswordFeedback.js'))return {PasswordFeedback:()=>null};
+  if(name.endsWith('passwordPolicy.js'))return {getBackupPasswordValidation:()=>({valid:false}),BACKUP_PASSWORD_MIN_LENGTH:6};
+  if(name.endsWith('.css'))return {};
+  return require(name);
+ }});
+ const all=node=>!node || typeof node!=='object'?[]:[node,...[].concat(node.props?.children||[]).flat(Infinity).flatMap(all)];
+ const render=()=>{cursor=0;return all(exports.PatientBackups());};
+ render().find(node=>node.props?.id==='patient-backup-code').props.onChange({target:{value:'credential-di-prova'}});
+ render().find(node=>node.type==='form').props.onSubmit({preventDefault(){}});await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(render().find(node=>node.props?.id==='patient-backup-code').props.value,'credential-di-prova');
+ result=true;render().find(node=>node.type==='form').props.onSubmit({preventDefault(){}});await new Promise(resolve=>setImmediate(resolve));assert.equal(render().find(node=>node.props?.id==='patient-backup-code').props.value,'');
+});
