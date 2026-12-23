@@ -1,6 +1,26 @@
 {
-  "lastProcessedCommit": "1195ffea57f39f083a3383c402289a242f2a87e6",
+  "lastProcessedCommit": "0269b4d8c47305c37ff49a2b7f02397dcda3f013",
   "updates": [
+    {
+      "version": "1.0.25",
+      "releaseNumber": 25,
+      "sourceCommit": "0269b4d8c47305c37ff49a2b7f02397dcda3f013",
+      "date": "2026-12-23",
+      "summary": "Aggiornata la gestione degli eventi e delle assenze.",
+      "changes": [
+        "Aggiornata la gestione degli eventi e delle assenze."
+      ]
+    },
+    {
+      "version": "1.0.24",
+      "releaseNumber": 24,
+      "sourceCommit": "833439218a9c4851a83f9c470b7c242daea2c3a5",
+      "date": "2026-12-23",
+      "summary": "Aggiornata la gestione degli eventi e delle assenze.",
+      "changes": [
+        "Aggiornata la gestione degli eventi e delle assenze."
+      ]
+    },
     {
       "version": "1.0.23",
       "releaseNumber": 23,
