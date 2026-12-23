@@ -1,6 +1,26 @@
 {
-  "lastProcessedCommit": "2c637545ad1974e6ad4789177484dc351679a7f1",
+  "lastProcessedCommit": "3e4436146ebe6afdb61a59077603d3e97edf63ba",
   "updates": [
+    {
+      "version": "1.0.17",
+      "releaseNumber": 17,
+      "sourceCommit": "3e4436146ebe6afdb61a59077603d3e97edf63ba",
+      "date": "2026-12-22",
+      "summary": "Aggiornata la gestione dei pazienti.",
+      "changes": [
+        "Aggiornata la gestione dei pazienti."
+      ]
+    },
+    {
+      "version": "1.0.16",
+      "releaseNumber": 16,
+      "sourceCommit": "e1a4e930f468f591a1a006758bb88b7ee942a022",
+      "date": "2026-12-22",
+      "summary": "marge automatico al salvataggio paziente",
+      "changes": [
+        "marge automatico al salvataggio paziente"
+      ]
+    },
     {
       "version": "1.0.15",
       "releaseNumber": 15,
