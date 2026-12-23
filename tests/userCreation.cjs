@@ -5,7 +5,7 @@ const path = require("node:path");
 
 const { getLoginPasswordError } = new Function(fs.readFileSync(path.join(__dirname, '../imports/api/loginPassword.js'), 'utf8').replace(/^export /gm, '') + ';return {getLoginPasswordError};')();
 
-function fixture(existingUsername, existingAccount = null) {
+function fixture(existingUsername, existingAccount = null, actorProfile = { role: "Presidente" }) {
   const source = fs.readFileSync(path.join(__dirname, "../server/main.js"), "utf8");
   const start = source.indexOf('  async "hlc.syncUsers"');
   const end = source.indexOf('\n}));', start);
@@ -15,7 +15,7 @@ function fixture(existingUsername, existingAccount = null) {
     getLoginPasswordError, requireUser() {}, check() {},
     Meteor: {
       Error: class extends Error { constructor(code, reason) { super(reason); this.error = code; this.reason = reason; } },
-      users: { findOneAsync: async (id) => id === "p" ? { _id: "p", profile: { role: "Presidente" } } : existingAccount && id === "client-id" ? existingAccount : null, updateAsync: async (...args) => writes.push(args), find: () => ({ fetchAsync: async () => [] }) },
+      users: { findOneAsync: async (id) => id === "p" ? { _id: "p", profile: actorProfile } : existingAccount && id === "client-id" ? existingAccount : null, updateAsync: async (...args) => writes.push(args), find: () => ({ fetchAsync: async () => [] }) },
     },
     Accounts: {
       setPasswordAsync: async () => {},
@@ -23,14 +23,14 @@ function fixture(existingUsername, existingAccount = null) {
       createUserAsync: async (data) => { created.push(data); return "new-account"; },
     },
     formatUserName: (value) => value.trim(),
-    getPagePermission: () => ({ edit: true }),
+    getPagePermission: new Function(fs.readFileSync(path.join(__dirname, "../imports/constants/pagePermissions.js"), "utf8").replace(/^export /gm, "") + ";return getPagePermission;")(),
     isProtectedPresidentAccount: () => false,
     userView: account => ({ id: account._id, ...account.profile }),
     hasUserProfileChanges: () => true,
     buildUserProfileUpdate: (username, profile) => ({ $set: { username, ...profile } }),
   };
   const methods = new Function(...Object.keys(env), `return ({${source.slice(start, end)}});`)(...Object.values(env));
-  return { created, writes, run: (username, password = "Abcd1!") => methods["hlc.syncUsers"].call({ userId: "p" }, [{ id: "client-id", username, password, role: "GVP", presidentId: "p", firstName: "Anna", email: "anna@example.it" }]) };
+  return { created, writes, run: (username, password = "Abcd1!", fields = {}) => methods["hlc.syncUsers"].call({ userId: "p" }, [{ id: "client-id", username, password, role: "GVP", presidentId: "p", firstName: "Anna", email: "anna@example.it", ...fields }]) };
 }
 
 test("new GVP reports a globally occupied username without attempting account creation", async () => {
@@ -69,4 +69,43 @@ test('user management still allows 1234 as a temporary password with mandatory r
   const view = fixture(null);
   await view.run('New User', '1234');
   assert.equal(view.created.length, 1);
+});
+
+test('new ministry servant is administrative and has zero permissions even with forged initial grants', async () => {
+  const view = fixture(null);
+  await view.run('New servant', '1234', { role:'SM', pagePermissions:{patients:{view:true,edit:true},hospitals:{view:true,edit:true}}, isSecretary:true, hospitalId:'h', hospitalAssignments:[{hospitalId:'h'}], casId:'c', casIds:['c'] });
+  assert.equal(view.created.length,1);
+  const profile=view.created[0].profile;
+  assert.equal(profile.role,'SM'); assert.deepEqual(profile.pagePermissions,{});
+  assert.deepEqual(profile.hospitalAssignments,[]); assert.deepEqual(profile.casIds,[]);
+  assert.equal(profile.casId,''); assert.equal(profile.isSecretary,false);
+});
+test('ministry servant creation requires a permitted organization and existing grants survive profile edits', async () => {
+  const outside=fixture(null);
+  await assert.rejects(outside.run('Outside','1234',{role:'SM',presidentId:'outside'}),error=>error.error==='not-authorized');
+  assert.equal(outside.created.length,0);
+  const existing={_id:'client-id',username:'Existing',profile:{role:'SM',presidentId:'p',pagePermissions:{hospitals:{view:true,edit:false}}}};
+  const view=fixture(null,existing);
+  await view.run('Existing','',{role:'SM'});
+  assert.equal(view.writes.length,1);
+  assert.equal(Object.hasOwn(view.writes[0][1].$set,'pagePermissions'),false);
+});
+test('servant managers need explicit team edit permissions and cannot manage themselves or other organizations', async () => {
+  const denied=fixture(null,null,{role:'SM',presidentId:'p'});
+  await assert.rejects(denied.run('Denied','1234',{role:'SM'}),error=>error.error==='not-authorized');
+  const granted=fixture(null,null,{role:'SM',presidentId:'p',pagePermissions:{sm:{view:true,edit:true}}});
+  await granted.run('Allowed','1234',{role:'SM'});
+  assert.equal(granted.created.length,1);
+  const outside=fixture(null,null,{role:'SM',presidentId:'p',pagePermissions:{sm:{view:true,edit:true}}});
+  await assert.rejects(outside.run('Outside','1234',{role:'SM',presidentId:'elsewhere'}),error=>error.error==='not-authorized');
+  assert.equal(outside.created.length,0);
+});
+
+test('delegated servant management cannot promote a CAS to secretary or alter protected delegation flags', async () => {
+  const account={_id:'client-id',username:'Existing',profile:{role:'CAS',presidentId:'p',isSecretary:false,canInsertCas:false}};
+  const view=fixture(null,account,{role:'SM',presidentId:'p',pagePermissions:{cas:{view:true,edit:true}}});
+  await view.run('Existing','',{role:'CAS',isSecretary:true,canInsertCas:true});
+  assert.equal(view.writes.length,1);
+  assert.equal(view.writes[0][1].$set.isSecretary,false);
+  assert.equal(view.writes[0][1].$set.canInsertCas,false);
 });

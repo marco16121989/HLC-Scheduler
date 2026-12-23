@@ -4,12 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import { Meteor } from "meteor/meteor";
 import { formatUserName } from "/imports/utils/formatUserName";
 import { confirmAction } from "./ConfirmDialog.js";
-import { getPagePermission } from "/imports/constants/pagePermissions";
+import { getPagePermission, roleLabel } from "/imports/constants/pagePermissions";
 import { isProtectedPresidentAccount } from "/imports/constants/userProtection";
 import { CasRoleBadge, formatCasUserLabel } from "./CasRoleBadge.js";
 import { groupPresidentsByRegion } from "../../imports/utils/presidentRegions.js";
 
-const roles = ["Admin", "Presidente", "CAS", "GVP"];
+const roles = ["Admin", "Presidente", "CAS", "GVP", "SM"];
 
 const CasMultiSelect = ({ options, value, onChange }) => {
   const [open, setOpen] = useState(false);
@@ -122,7 +122,7 @@ export const getDefaultPresidentId = (role, manager, users) => {
     return manager.id;
   }
 
-  if (manager.role === "CAS" && (role === "CAS" || role === "GVP")) {
+  if (manager.role === "SM" || (manager.role === "CAS" && ["CAS", "GVP", "SM"].includes(role))) {
     const directPresidentId = manager.presidentId || manager.associationId || "";
     if (directPresidentId) {
       return directPresidentId;
@@ -179,15 +179,17 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
   const isPresidentManager = manager?.role === "Presidente";
   const isCasManager = manager?.role === "CAS";
   const isGvpManager = manager?.role === "GVP";
-  const isTeamManager = isPresidentManager || isCasManager || isGvpManager;
+  const isServantManager = manager?.role === "SM";
+  const isTeamManager = isPresidentManager || isCasManager || isGvpManager || isServantManager;
   const canCreateManagedRole = isPresidentManager ||
     (managedRole === "CAS" && getPagePermission(manager, "cas").edit) ||
     (managedRole === "GVP" && getPagePermission(manager, "gvp").edit) ||
+    (managedRole === "SM" && getPagePermission(manager, "sm").edit) ||
     !managedRole;
   const availableRoles = managedRole
     ? [managedRole]
     : isPresidentManager
-    ? ["CAS", "GVP"]
+    ? ["CAS", "GVP", "SM"]
     : isCasManager
       ? ["GVP"]
       : isGvpManager
@@ -231,7 +233,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
 
   const isEditing = editingId !== null;
   const editingUser = users.find((user) => user.id === editingId);
-  const managerPresidentId = isPresidentManager
+  const managerPresidentId = isServantManager ? manager.presidentId : isPresidentManager
     ? manager.id
     : isCasManager
       ? getDefaultPresidentId("GVP", manager, users)
@@ -256,7 +258,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
 
   const organizationUsers = isTeamManager
     ? users.filter((user) =>
-        (["Presidente", "CAS", "GVP"].includes(user.role)) &&
+        (["Presidente", "CAS", "GVP", "SM"].includes(user.role)) &&
         getPresidentId(user, users) === managerPresidentId)
     : [];
   const visibleUsers = managedRole && isTeamManager
@@ -269,7 +271,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
     : isPresidentManager
     ? users.filter(
         (user) =>
-          (user.role === "CAS" || user.role === "GVP") &&
+          ["CAS", "GVP", "SM"].includes(user.role) &&
           getPresidentId(user, users) === manager.id,
       )
     : isCasManager
@@ -300,7 +302,9 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
     (isCasManager && getPagePermission(manager, "gvp").edit && user.role === "GVP" && getPresidentId(user, users) === managerPresidentId);
   const canEditManagedUser = (user) =>
     canEditUser(user) ||
-    (isGvpManager && getPagePermission(manager, "gvp").edit && user.role === "GVP");
+    (isGvpManager && getPagePermission(manager, "gvp").edit && user.role === "GVP") ||
+    (isServantManager && user.id !== manager.id && getPresidentId(user, users) === managerPresidentId && getPagePermission(manager, ({CAS:"cas",GVP:"gvp",SM:"sm"})[user.role]).edit) ||
+    (user.role === "SM" && user.id !== manager.id && getPagePermission(manager,"sm").edit && getPresidentId(user,users) === managerPresidentId);
 
   const handleChange = (event) => {
     const { name, value } = event.target;
@@ -332,7 +336,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
     const role = availableRoles.includes(form.role) ? form.role : availableRoles[0];
     const presidentId = isTeamManager
       ? managerPresidentId || getDefaultPresidentId(role, manager, users)
-      : role === "CAS" || role === "GVP"
+      : ["CAS", "GVP", "SM"].includes(role)
         ? form.presidentId || getDefaultPresidentId(role, manager, users)
         : "";
     const validPresidentId = (
@@ -372,7 +376,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
       return;
     }
 
-    if (role === "CAS" && !validPresidentId) {
+    if (["CAS", "SM"].includes(role) && !validPresidentId) {
       setError("Impossibile determinare il presidente del CAS.");
       return;
     }
@@ -411,7 +415,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
       : validPresidentId;
     const updatedUser = {
       username,
-      ...(["CAS", "GVP"].includes(role) ? {
+      ...(["CAS", "GVP", "SM"].includes(role) ? {
         firstName: form.firstName.trim(),
         lastName: form.lastName.trim(),
         email: form.email.trim().toLowerCase(),
@@ -640,7 +644,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
       (candidate) => candidate.id === getPresidentId(user, users),
     );
 
-    if (user.role === "CAS") {
+    if (["CAS", "SM"].includes(user.role)) {
       return president?.username || "";
     }
 
@@ -736,7 +740,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
       (!filterPresidentId || getPresidentId(user, users) === filterPresidentId),
   );
   const selectedFilterCas = filterCasUsers.find((user) => user.id === casFilter);
-  const filterableOrderedUsers = managedRole === "GVP"
+  const filterableOrderedUsers = managedRole === "SM" ? visibleUsers.filter(user => user.role === "SM").sort((a,b) => a.username.localeCompare(b.username,"it")) : managedRole === "GVP"
     ? visibleUsers
         .filter((user) => user.role === "GVP")
         .sort((first, second) => first.username.localeCompare(second.username, "it-IT"))
@@ -796,7 +800,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
             <div>
               <h1 className="mb-1">
                 {managedRole
-                  ? managedRole
+                  ? managedRole === "SM" ? "Servitori di ministero" : managedRole
                   : isPresidentManager
                   ? "La mia squadra"
                   : isCasManager
@@ -840,7 +844,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
                 <div className="card-header users-form-header">
                   <h2 className="card-title">
                     {managedRole
-                      ? `${isEditing ? "Modifica" : "Inserisci"} ${managedRole}`
+                      ? `${isEditing ? "Modifica" : "Inserisci"} ${roleLabel(managedRole)}`
                       : isEditing ? "Modifica utente" : "Inserisci utente"}
                   </h2>
                   <button
@@ -858,6 +862,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
                       </div>
                     )}
 
+                    {form.role === "SM" && !isEditing && <div className="alert alert-info py-2">Il nuovo servitore di ministero non avrà alcun permesso. Dopo la creazione, abilita le sezioni amministrative dalla pagina Permessi.</div>}
                     <div className="mb-3">
                       <label className="form-label" htmlFor="user-username">
                         Nome utente
@@ -875,7 +880,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
                       />
                     </div>
 
-                    {["CAS", "GVP"].includes(form.role) && <>
+                    {["CAS", "GVP", "SM"].includes(form.role) && <>
                       {[["firstName", "Nome", "text", "given-name"], ["lastName", "Cognome", "text", "family-name"], ["email", "Email", "email", "email"], ["phone", "Telefono", "tel", "tel"]].map(([name, label, type, autoComplete]) => <div className="mb-3" key={name}>
                         <label className="form-label" htmlFor={`user-${name}`}>{label}</label>
                         <input className="form-control" id={`user-${name}`} name={name} type={type} autoComplete={autoComplete} value={form[name]} onChange={handleChange} />
@@ -894,7 +899,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
                           required
                         >
                           {availableRoles.map((role) => (
-                            <option key={role} value={role}>{role}</option>
+                            <option key={role} value={role}>{roleLabel(role)}</option>
                           ))}
                         </select>
                       </div>
@@ -1072,7 +1077,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
               <section className="card">
                 <div className="card-header">
                   <h2 className="card-title">
-                    {manager?.role === "Admin" ? "Elenco presidenti" : managedRole ? `Elenco ${managedRole}` : "Elenco utenti"}
+                    {manager?.role === "Admin" ? "Elenco presidenti" : managedRole ? `Elenco ${managedRole === "SM" ? "servitori di ministero" : managedRole}` : "Elenco utenti"}
                   </h2>
                 </div>
                 <div className="card-body p-0">
@@ -1080,7 +1085,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
                     <label className="form-label" htmlFor="users-president-search">Cerca presidente per nome utente o città del CAS</label>
                     <input className="form-control" id="users-president-search" type="search" placeholder="Scrivi il nome utente o la città…" value={presidentSearch} onChange={(event) => setPresidentSearch(event.target.value)} />
                   </div>}
-                  {canFilterTeam && (
+                  {canFilterTeam && managedRole !== "SM" && (
                     <div className="row g-3 p-3 border-bottom">
                       {managedRole !== "CAS" && <div className="col-12 col-md-6 col-xl-4">
                         <label className="form-label" htmlFor="users-cas-filter">Filtra per CAS</label>
@@ -1129,10 +1134,10 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
                         ) : (
                         <tr>
                           <th className="user-name-column">Nome utente</th>
-                          {["CAS", "GVP"].includes(managedRole) && <th>Telefono</th>}
+                          {["CAS", "GVP", "SM"].includes(managedRole) && <th>Telefono</th>}
                           {!managedRole && <th>Ruolo</th>}
-                          {managedRole !== "CAS" && <th className="text-nowrap">Associato a</th>}
-                          <th>Sede</th>
+                          {!["CAS", "SM"].includes(managedRole) && <th className="text-nowrap">Associato a</th>}
+                          {managedRole !== "SM" && <th>Sede</th>}
                           {managedRole === "CAS" && <th>Medici assegnati</th>}
                           {!managedRole && <th>Password</th>}
                           <th className="text-end">Azioni</th>
@@ -1142,7 +1147,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
                       <tbody>
                         {displayRows.length === 0 ? (
                           <tr>
-                            <td className="text-center text-secondary py-4" colSpan={manager?.role === "Admin" || managedRole ? "5" : "6"}>
+                            <td className="text-center text-secondary py-4" colSpan={managedRole === "SM" ? 3 : manager?.role === "Admin" || managedRole ? 5 : 6}>
                               {manager?.role === "Admin" && presidentSearch.trim()
                                 ? "Nessun presidente corrisponde al nome utente o alla città cercati."
                                 : casFilter !== "all" || hospitalFilter !== "all" || departmentFilter !== "all"
@@ -1187,7 +1192,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
                             const gvpCount = users.filter(
                               (candidate) => candidate.role === "GVP" && getPresidentId(candidate, users) === user.id,
                             ).length;
-                            const canOpenUser = ["CAS", "GVP"].includes(managedRole) && canEditManagedUser(user);
+                            const canOpenUser = ["CAS", "GVP", "SM"].includes(managedRole) && canEditManagedUser(user);
 
                             if (managedRole === "GVP" && ["Presidente", "CAS"].includes(user.role)) {
                               return (
@@ -1243,13 +1248,13 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
                                 </td>
                                 {!managedRole && <td data-label="Ruolo">
                                   <span className="badge text-bg-secondary">
-                                    {roles.includes(user.role) ? user.role : "Admin"}
+                                    {roles.includes(user.role) ? roleLabel(user.role) : "Admin"}
                                   </span>
                                 </td>}
-                                {["CAS", "GVP"].includes(managedRole) && <>
+                                {["CAS", "GVP", "SM"].includes(managedRole) && <>
                                   <td data-label="Telefono">{user.phone ? <a href={`tel:${user.phone}`} onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>{user.phone}</a> : "-"}</td>
                                 </>}
-                                {managedRole !== "CAS" && <td data-label="Associato a">
+                                {!["CAS", "SM"].includes(managedRole) && <td data-label="Associato a">
                                   {associationLabel ? (
                                     <span className="badge text-bg-success association-badge">
                                       {associationLabel}
@@ -1266,7 +1271,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
                                     <span className="text-secondary">-</span>
                                   )}
                                 </td>}
-                                <td data-label="Sede">
+                                {managedRole !== "SM" && <td data-label="Sede">
                                   {["Presidente", "CAS", "GVP"].includes(user.role) ? (
                                     hospitalLabels.length > 0 ? (
                                       <div className="d-flex flex-wrap gap-1">
@@ -1284,7 +1289,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
                                   ) : (
                                     <span className="text-secondary">-</span>
                                   )}
-                                </td>
+                                </td>}
                                 {managedRole === "CAS" && <td data-label="Medici assegnati">
                                   {associatedDoctors.length > 0 ? <div className="d-flex flex-column align-items-start gap-1">
                                     {associatedDoctors.map((doctor) => <span className="badge text-bg-secondary" key={doctor.id}>{doctor.lastName} {doctor.firstName}</span>)}

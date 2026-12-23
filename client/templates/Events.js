@@ -87,12 +87,12 @@ export const Events = ({ events = [], users = [], currentUser, presidentId }) =>
     };
   }, [events, now]);
   const canModifyEvents = getPagePermission(currentUser, "events").edit;
-  const canCreate = ["Presidente", "CAS"].includes(currentUser.role) && canModifyEvents;
+  const canCreate = ["Presidente", "CAS", "SM"].includes(currentUser.role) && canModifyEvents;
   const canRespond = getPagePermission(currentUser, "events").view;
   const organizationUsers = useMemo(() => users.filter((user) =>
     user.id !== currentUser.id &&
     ((user.role === "Presidente" && user.id === presidentId) ||
-      (["CAS", "GVP"].includes(user.role) && (user.presidentId === presidentId || user.associationId === presidentId))),
+      (["CAS", "GVP", "SM"].includes(user.role) && (user.presidentId === presidentId || user.associationId === presidentId))),
   ), [users, currentUser.id, presidentId]);
   const casUsers = organizationUsers
     .filter((user) => ["Presidente", "CAS"].includes(user.role))
@@ -203,14 +203,14 @@ export const Events = ({ events = [], users = [], currentUser, presidentId }) =>
                   <div className="col-12"><label className="form-label" htmlFor="event-description">Descrizione</label><textarea className="form-control" id="event-description" rows="4" value={form.description} onChange={(e) => update("description", e.target.value)} maxLength="4000" /></div>
                 </div>
                 <div className="event-invite-grid mt-4">
-                  {[["CAS", casUsers], ["GVP", gvpUsers]].map(([role, roleUsers]) => {
+                  {[["CAS", casUsers], ["GVP", gvpUsers], ["servitori di ministero", organizationUsers.filter(user => user.role === "SM")]].map(([role, roleUsers]) => {
                     const allSelected = roleUsers.length > 0 && roleUsers.every((user) => form.inviteeIds.includes(user.id));
                     return <fieldset className="event-invite-group" key={role}>
                       <div className="d-flex align-items-center justify-content-between gap-2 mb-2">
                         <legend className="h6 mb-0">Invita {role}</legend>
                         <button className="btn btn-outline-primary btn-sm" type="button" disabled={roleUsers.length === 0} onClick={() => toggleRole(roleUsers)}>{allSelected ? "Deseleziona tutti" : `Tutti i ${role}`}</button>
                       </div>
-                      {roleUsers.length === 0 ? <p className="small text-secondary mb-0">Nessun {role} disponibile.</p> : <div className="event-invite-list">{roleUsers.map((user) => <label className="form-check" key={user.id}><input className="form-check-input" type="checkbox" checked={form.inviteeIds.includes(user.id)} onChange={() => toggleInvitee(user.id)} /><span className="form-check-label">{role === "CAS" && <CasRoleBadge user={user} />}{user.username}</span></label>)}</div>}
+                      {roleUsers.length === 0 ? <p className="small text-secondary mb-0">Nessun {role === "servitori di ministero" ? "servitore di ministero" : role} disponibile.</p> : <div className="event-invite-list">{roleUsers.map((user) => <label className="form-check" key={user.id}><input className="form-check-input" type="checkbox" checked={form.inviteeIds.includes(user.id)} onChange={() => toggleInvitee(user.id)} /><span className="form-check-label">{role === "CAS" && <CasRoleBadge user={user} />}{user.username}</span></label>)}</div>}
                     </fieldset>;
                   })}
                 </div>
@@ -241,7 +241,7 @@ export const Events = ({ events = [], users = [], currentUser, presidentId }) =>
                 <summary aria-label="Mostra o nascondi l’elenco degli invitati">
                   <EventResponseDonut invitees={invitees} />
                 </summary>
-                <div className="table-responsive mt-3"><table className="table table-sm align-middle mb-0"><thead><tr><th>Invitato</th><th>Ruolo</th><th>Risposta</th></tr></thead><tbody>{invitees.map((invitee) => <tr key={invitee.userId}><td>{invitee.username}</td><td>{invitee.role}</td><td><span className={`badge ${statusClass[invitee.status] || statusClass.pending}`}>{statusLabel[invitee.status] || statusLabel.pending}</span></td></tr>)}</tbody></table></div>
+                <div className="table-responsive mt-3"><table className="table table-sm align-middle mb-0"><thead><tr><th>Invitato</th><th>Ruolo</th><th>Risposta</th></tr></thead><tbody>{invitees.map((invitee) => <tr key={invitee.userId}><td>{invitee.username}</td><td>{invitee.role === "SM" ? "Servitore di ministero" : invitee.role}</td><td><span className={`badge ${statusClass[invitee.status] || statusClass.pending}`}>{statusLabel[invitee.status] || statusLabel.pending}</span></td></tr>)}</tbody></table></div>
               </details>}
             </div>
             <div className="card-footer">

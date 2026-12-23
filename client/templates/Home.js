@@ -1,3 +1,5 @@
+import { MinistryServantMenu } from './MinistryServantMenu.js';
+import { RoleMenuIcon } from './RoleMenuIcon.js';
 import { useEffect, useRef, useState } from "react";
 import { Meteor } from "meteor/meteor";
 import { useTracker } from "meteor/react-meteor-data";
@@ -33,7 +35,7 @@ import { AnnualReport } from "./AnnualReport.js";
 import { Reports } from "./Reports.js";
 import { UserManual } from "./UserManual.js";
 import { Backups } from "./Backups.js";
-import { getPagePermission } from "/imports/constants/pagePermissions";
+import { MANAGEABLE_PAGES, getPagePermission } from "/imports/constants/pagePermissions";
 
 const ICON_PATHS = {
   backup: ["M12 3v12M7 10l5 5 5-5", "M4 16v5h16v-5"],
@@ -45,8 +47,6 @@ const ICON_PATHS = {
   profile: ["M20 21a8 8 0 0 0-16 0", "M12 13a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"],
   sharepoint: ["M4 4h7v7H4z", "M13 4h7v7h-7z", "M4 13h7v7H4z", "M13 13h7v7h-7z"],
   users: ["M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2", "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", "M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"],
-  team: ["M12 3 4 7v5c0 5 3.4 8 8 9 4.6-1 8-4 8-9V7z", "M9 12l2 2 4-4"],
-  cas: ["M12 3 4 6v6c0 4.5 3.2 7.5 8 9 4.8-1.5 8-4.5 8-9V6z", "M9 11h6M12 8v6"],
   hospital: ["M3 21h18M5 21V5h14v16M9 5V3h6v2M9 9h6M12 6v6M8 16h2M14 16h2"],
   departments: ["M3 21h18M5 21V4h14v17", "M8 8h3v3H8zM13 8h3v3h-3zM8 14h3v3H8zM13 14h3v3h-3z"],
   presentation: ["M3 4h18v13H3z", "M8 21l4-4 4 4M7 9l3 3 4-5 3 3"],
@@ -88,6 +88,7 @@ const DATA_RESOURCES_BY_VIEW = {
   presentations: ["presentations"],
   cas: ["users", "hospitals", "doctors"],
   gvp: ["users", "hospitals"],
+  sm: ["users"],
 };
 
 const MenuIcon = ({ name }) => (
@@ -100,6 +101,17 @@ const PageLoader = () => <div className="page-data-loader" role="status" aria-li
   <span className="fa-spin page-data-loader-icon" aria-hidden="true">↻</span>
   <span>Caricamento dati…</span>
 </div>;
+
+const MinistryServantLanding = ({ hasPermissions }) => (
+  <div className="app-content"><div className="container-fluid">
+    <section className="card"><div className="card-body">
+      <h1 className="h4">Servitore di ministero</h1>
+      <p className="text-secondary mb-0">{hasPermissions
+        ? "Seleziona una delle sezioni abilitate nel menu."
+        : "Non sono ancora stati assegnati permessi al tuo account. Rivolgiti al Presidente per le abilitazioni."}</p>
+    </div></section>
+  </div></div>
+);
 
 const DESKTOP_SIDEBAR_QUERY = "(min-width: 992px) and (orientation: landscape), (min-width: 1200px)";
 
@@ -137,7 +149,10 @@ export const Home = ({
   onToggleBoldText,
   onLogout,
 }) => {
-  const resolveView = (view) => user.role === "Admin" && view === "permissions" ? "home" : view || "home";
+  const resolveView = (view) =>
+    (user.role === "Admin" && view === "permissions") ||
+    (user.role === "SM" && view !== "home" && !getPagePermission(user, view).view)
+      ? "home" : view || "home";
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [activeView, setActiveView] = useState(() => resolveView(globalThis.history?.state?.hlcView));
   const unreadUpdateCount = useSoftwareUpdateBadge(user.id, activeView);
@@ -154,19 +169,19 @@ export const Home = ({
   const presidentId =
     user.role === "Presidente"
       ? user.id
-      : user.role === "CAS" || user.role === "GVP"
+      : ["CAS", "GVP", "SM"].includes(user.role)
         ? user.presidentId || user.associationId
         : "";
   const canViewPage = (pageId) => !(user.role === "Admin" && pageId === "permissions") && getPagePermission(user, pageId).view;
   const canEditPage = (pageId) => getPagePermission(user, pageId).edit;
-  const pageResources = user.role === "Admin" ? [] : DATA_RESOURCES_BY_VIEW[activeView] || [];
+  const pageResources = user.role === "Admin" || (user.role === "SM" && !canViewPage(activeView)) ? [] : DATA_RESOURCES_BY_VIEW[activeView] || [];
   const pageSubscription = useTracker(() => {
     const data = pageResources.length ? Meteor.subscribe("hlc-data", pageResources) : null;
     const events = user.role !== "Admin" && ["calendar", "events"].includes(activeView)
       ? Meteor.subscribe("hlc-events")
       : null;
     return { ready: (!data || data.ready()) && (!events || events.ready()) };
-  }, [user.role, activeView]);
+  }, [user.role, activeView, user.role === "SM" ? JSON.stringify(user.pagePermissions || {}) : ""]);
   const adminSubscriptions = useTracker(() => {
     const isAdmin = user.role === "Admin";
     const directory = isAdmin && ["users", "admin-tools"].includes(activeView)
@@ -197,6 +212,7 @@ export const Home = ({
     setSidebarOpen(false);
   };
   const openView = (view) => {
+    if (user.role === "SM" && view !== "home" && !canViewPage(view)) return;
     if (!["home", "settings", "info", "updates", "notifications"].includes(view) && !canViewPage(view)) return;
     if (view !== activeView) {
       globalThis.history?.pushState({ ...(globalThis.history.state || {}), hlcApp: true, hlcView: view }, "");
@@ -371,7 +387,7 @@ export const Home = ({
         </div>
         <div className="sidebar-wrapper">
           <nav className="mt-2">
-            <ul className="nav sidebar-menu flex-column" role="menu">
+            <ul className="nav sidebar-menu flex-column" role="menu">{user.role === 'SM' ? <MinistryServantMenu user={user} activeView={activeView} onOpen={openView} /> : <>
               <li className="sidebar-section-label menu-order-tools">Strumenti</li>
               {user.role === "Admin" && <li className="nav-item menu-order-tools">
                 <button className={`nav-link w-100 ${activeView === "admin-tools" ? "active" : ""}`} type="button" onClick={() => openView("admin-tools")}>
@@ -499,7 +515,7 @@ export const Home = ({
                     type="button"
                     onClick={() => openView("cas")}
                   >
-                    <MenuIcon name="cas" />
+                    <RoleMenuIcon role="cas" />
                     <p>CAS</p>
                   </button>
                 </li>
@@ -511,7 +527,7 @@ export const Home = ({
                     type="button"
                     onClick={() => openView("gvp")}
                   >
-                    <MenuIcon name="team" />
+                    <RoleMenuIcon role="gvp" />
                     <p>GVP</p>
                   </button>
                 </li>
@@ -523,11 +539,12 @@ export const Home = ({
                     type="button"
                     onClick={() => openView("gvp")}
                   >
-                    <MenuIcon name="team" />
+                    <RoleMenuIcon role="gvp" />
                     <p>GVP</p>
                   </button>
                 </li>
               )}
+              {user.role !== "Admin" && canViewPage("sm") && <li className="nav-item menu-order-team"><button className={`nav-link w-100 ${activeView === 'sm' ? 'active' : ''}`} type="button" onClick={() => openView('sm')}><RoleMenuIcon role="sm" /><p>Servitori di ministero</p></button></li>}
               {(user.role === "Presidente" || user.role === "CAS") && <li className="nav-item menu-order-team">
                 <button
                   className={`nav-link w-100 ${activeView === "profile" ? "active" : ""}`}
@@ -680,7 +697,7 @@ export const Home = ({
                   <p>Ospitalità</p>
                 </button>
               </li>}
-            </ul>
+            </>}</ul>
           </nav>
         </div>
       </aside>
@@ -694,7 +711,9 @@ export const Home = ({
       />
 
       <main className="app-main" aria-label="Contenuto principale">
-        {pageLoading ? <PageLoader /> : activeView === "home" && user.role === "Admin" ? (
+        {user.role === 'SM' && !canViewPage(activeView) ? (
+          <MinistryServantLanding hasPermissions={MANAGEABLE_PAGES.some(([page]) => canViewPage(page))} />
+        ) : pageLoading ? <PageLoader /> : activeView === "home" && user.role === "Admin" ? (
           <AdminDashboard accessLogs={accessLogs} users={users} />
         ) : activeView === "admin-tools" && user.role === "Admin" ? (
           <AdminTools users={users} loginMessages={loginMessages} loading={!adminSubscriptions.toolsReady || !adminSubscriptions.directoryReady} />
@@ -809,7 +828,7 @@ export const Home = ({
             currentUser={user}
             presidentId={presidentId}
           />
-        ) : activeView === "cas" && canViewPage("cas") && (user.role === "Presidente" || user.role === "CAS") ? (
+        ) : activeView === "cas" && canViewPage("cas") && (["Presidente", "CAS", "SM"].includes(user.role)) ? (
           <Users
             users={users}
             setUsers={setUsers}
@@ -818,7 +837,7 @@ export const Home = ({
             managedRole="CAS"
             doctors={doctors}
           />
-        ) : activeView === "gvp" && canViewPage("gvp") && ["Presidente", "CAS", "GVP"].includes(user.role) ? (
+        ) : activeView === "gvp" && canViewPage("gvp") && ["Presidente", "CAS", "GVP", "SM"].includes(user.role) ? (
           <Users
             users={users}
             setUsers={setUsers}
@@ -826,6 +845,10 @@ export const Home = ({
             manager={user}
             managedRole="GVP"
           />
+        ) : activeView === 'sm' && user.role !== 'Admin' && canViewPage('sm') ? (
+          <Users users={users} setUsers={setUsers} manager={user} managedRole="SM" />
+        ) : user.role === 'SM' ? (
+          <MinistryServantLanding hasPermissions={MANAGEABLE_PAGES.some(([page]) => canViewPage(page))} />
         ) : (
           <div className="app-content home-welcome">
             <div className="home-welcome-inner">
@@ -845,7 +868,7 @@ export const Home = ({
             </div>
           </div>
         )}
-        {!pageLoading && <PageInfo key={`page-info-${activeView}`} activeView={activeView} />}
+        {!pageLoading && (user.role !== "SM" || canViewPage(activeView)) && <PageInfo key={`page-info-${activeView}`} activeView={activeView} />}
       </main>
 
       <footer className="app-footer">

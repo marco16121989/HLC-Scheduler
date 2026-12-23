@@ -37,7 +37,7 @@ export const AdminTools = ({ users = [], loginMessages = [], loading = false }) 
     .filter((item) => item.role === role)
     .sort((a, b) => (a.username || "").localeCompare(b.username || "", "it-IT"));
   const searchResults = search.trim().length < 2 ? [] : users
-    .filter((item) => !item.disabled && ["Presidente", "CAS", "GVP"].includes(item.role) && (item.username || "").toLocaleLowerCase("it-IT").includes(search.trim().toLocaleLowerCase("it-IT")))
+    .filter((item) => !item.disabled && ["Presidente", "CAS", "GVP", "SM"].includes(item.role) && (item.username || "").toLocaleLowerCase("it-IT").includes(search.trim().toLocaleLowerCase("it-IT")))
     .sort((a, b) => (a.username || "").localeCompare(b.username || "", "it-IT"))
     .slice(0, 12);
 
@@ -126,7 +126,7 @@ export const AdminTools = ({ users = [], loginMessages = [], loading = false }) 
               <div className="d-grid gap-2 mt-3">{regionPresidents.map((president) => <button className="btn btn-outline-primary text-start p-3" type="button" key={president.id} onClick={() => { setPresidentId(president.id); setRole("Presidente"); setUserId(president.id); }}><strong className="d-block">{president.casMembership || "CAS non specificato"}</strong><small className="text-secondary">Presidente: {president.username}</small></button>)}</div>
             </details>)}</div>
           </> : <>
-            <div className="nav nav-tabs mb-3" role="tablist" aria-label="Ruolo utente da assistere">{["Presidente", "CAS", "GVP"].map((itemRole) => <button className={`nav-link ${role === itemRole ? "active" : ""}`} type="button" role="tab" key={itemRole} aria-selected={role === itemRole} onClick={() => { setRole(itemRole); setUserId(organizationUsers.find((item) => item.role === itemRole)?.id || ""); }}>{itemRole}</button>)}</div>
+            <div className="nav nav-tabs mb-3" role="tablist" aria-label="Ruolo utente da assistere">{["Presidente", "CAS", "GVP", "SM"].map((itemRole) => <button className={`nav-link ${role === itemRole ? "active" : ""}`} type="button" role="tab" key={itemRole} aria-selected={role === itemRole} onClick={() => { setRole(itemRole); setUserId(organizationUsers.find((item) => item.role === itemRole)?.id || ""); }}>{itemRole === "SM" ? "Servitore di ministero" : itemRole}</button>)}</div>
             <label className="form-label" htmlFor="assistance-user">Utente</label>
             <select className="form-select" id="assistance-user" value={userId} onChange={(event) => setUserId(event.target.value)}><option value="">Seleziona un utente</option>{availableUsers.map((item) => <option key={item.id} value={item.id}>{getAssistanceUserLabel(item)}</option>)}</select>
             {availableUsers.length === 0 && <p className="text-secondary mt-3 mb-0">Nessun utente disponibile per questo ruolo.</p>}

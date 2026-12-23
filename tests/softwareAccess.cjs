@@ -94,8 +94,8 @@ test('status publication exposes only availability metadata and validates settin
 test('all operational server publications and main and backup methods are connected to access guards',()=>{
   const main=fs.readFileSync(path.join(__dirname,'../server/main.js'),'utf8');
   assert.ok(main.includes('registerHlcMethods(patientDeviceMethods({'));
-  assert.ok(main.includes('guardMethods:methods=>accountPolicy.guardMethods(softwareAccess.guardMethods(methods))'));
-  assert.ok(main.includes('softwareAccess.guardPublication(publish)'));
+  assert.ok(main.includes('guardMethods:methods=>accountPolicy.guardMethods(softwareAccess.guardMethods(ministryServants.guardMethods(methods)))'));
+  assert.ok(main.includes('softwareAccess.guardPublication(ministryServants.guardPublication(name,publish))'));
   assert.equal(main.includes('Meteor.publish("hlc-'),false);
   assert.ok(main.includes('if(await softwareAccess.isBlocked())'));
 });

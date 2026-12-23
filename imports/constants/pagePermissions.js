@@ -2,6 +2,7 @@ export const MANAGEABLE_PAGES = [
   ["patients", "Pazienti"],
   ["events", "Eventi"], ["useful-files", "File utili"],
   ["cas", "CAS"], ["gvp", "GVP"],
+  ["sm", "Servitori di ministero"],
   ["hospitals", "Ospedali"], ["departments", "Reparti"], ["doctors", "Medici"],
   ["doctors-import", "Importazione Medici Exel"],
   ["presentations", "Presentazioni"],
@@ -11,7 +12,18 @@ export const MANAGEABLE_PAGES = [
   ["permissions", "Permessi"],
 ];
 
+export const roleLabel = role => role === 'SM' ? 'Servitore di ministero' : role;
+export const ministryServantPageAllowed = pageId => MANAGEABLE_PAGES.some(([id]) => id === pageId) &&
+  !['patients', 'reports', 'patient-gvp-sharing'].includes(pageId);
+
 export const getPagePermission = (user, pageId) => {
+  if (user?.role === 'SM') {
+    const page = pageId === 'departments-import' ? 'departments' : pageId;
+    if (!ministryServantPageAllowed(page)) return { view: false, edit: false };
+    const configured = user.pagePermissions?.[page];
+    const view = Boolean(configured?.view);
+    return { view, edit: view && Boolean(configured?.edit) };
+  }
   if (pageId === "backups") {
     const view = ["Presidente", "CAS"].includes(user?.role);
     return { view, edit: user?.role === "Presidente" && getPagePermission(user, "patients").edit };

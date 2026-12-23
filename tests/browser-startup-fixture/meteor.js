@@ -12,7 +12,7 @@ class Collection {
   upsert() { return 0; }
 }
 export const Mongo = { Collection };
-const user = fixture.role ? { _id: 'fixture-user', username: 'Utente di prova', profile: { role: fixture.role, firstName: 'Utente', lastName: 'di prova', presidentId: 'fixture-president', mustChangePassword: fixture.case === 'initial-password' } } : null;
+const user = fixture.role ? { _id: 'fixture-user', username: 'Utente di prova', profile: { role: fixture.role, firstName: 'Utente', lastName: 'di prova', presidentId: 'fixture-president', pagePermissions: fixture.case === 'sm-granted' ? {hospitals:{view:true,edit:false},sm:{view:true,edit:true},permissions:{view:true,edit:true},events:{view:true,edit:true}} : {}, mustChangePassword: fixture.case === 'initial-password' } } : null;
 const users = new Collection('users'); if (user) users.rows.push(user);
 function result(method) {
   if (method === 'hlc.patientBackupStatus') return { casId: 'fixture-president', role: fixture.role, initialized: false, migrated: false };

@@ -37,6 +37,7 @@ function outcome() {
   if (!fixture.role) return !!document.querySelector('.login-form');
   if (fixture.case === 'old-browser') return document.body.innerText.includes('HLC-AVVIO-04');
   if (fixture.case === 'chunk-failure') return document.body.innerText.includes('HLC-AVVIO-03');
+  if (fixture.role === 'SM') return !!document.querySelector('.app-wrapper') && !document.querySelector('.patient-backup-dialog') && document.body.innerText.includes('Servitore di ministero');
   if (fixture.role !== 'Admin') return !!document.querySelector('.patient-backup-dialog');
   return !!document.querySelector('.app-wrapper');
 }

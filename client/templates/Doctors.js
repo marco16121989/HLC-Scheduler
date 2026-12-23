@@ -107,6 +107,7 @@ export const Doctors = ({
   const [departmentFilter, setDepartmentFilter] = useState("all");
   const [departmentSearchFilter, setDepartmentSearchFilter] = useState("");
   const [noteDoctor, setNoteDoctor] = useState(null);
+  const canWriteOperationalNotes = currentUser?.role !== "SM" || !readOnly;
   const [newDoctorNote, setNewDoctorNote] = useState("");
   const [doctorNoteError, setDoctorNoteError] = useState("");
   const [contactSearchOpen, setContactSearchOpen] = useState(false);
@@ -447,12 +448,12 @@ export const Doctors = ({
                 <div className="card-body">
                   {doctorNoteError && <div className="alert alert-danger py-2" role="alert">{doctorNoteError}</div>}
                   <h3 className="h6">Note operative esistenti</h3>
-                  {getDoctorNotes(noteDoctor).length === 0 ? <p className="text-secondary">Nessuna nota operativa inserita.</p> : <div className="d-grid gap-2 mb-4">{getDoctorNotes(noteDoctor).map((note) => <article className="border rounded p-3" key={note.id}><div className="d-flex align-items-start justify-content-between gap-3"><p className="mb-1">{note.text}</p>{note.authorId === currentUser?.id && <button className="btn btn-outline-danger btn-sm" type="button" onClick={() => deleteDoctorNote(note)}>Elimina</button>}</div><small className="text-secondary">{note.author || "Utente"}{note.createdAt ? ` · ${new Intl.DateTimeFormat("it-IT", { dateStyle: "short", timeStyle: "short" }).format(new Date(note.createdAt))}` : ""}</small></article>)}</div>}
-                  <label className="form-label" htmlFor="new-doctor-note">Aggiungi una nota operativa</label><textarea className="form-control" id="new-doctor-note" rows="5" value={newDoctorNote} onChange={(event) => { setNewDoctorNote(event.target.value); setDoctorNoteError(""); }} maxLength="4000" autoFocus />
+                  {getDoctorNotes(noteDoctor).length === 0 ? <p className="text-secondary">Nessuna nota operativa inserita.</p> : <div className="d-grid gap-2 mb-4">{getDoctorNotes(noteDoctor).map((note) => <article className="border rounded p-3" key={note.id}><div className="d-flex align-items-start justify-content-between gap-3"><p className="mb-1">{note.text}</p>{canWriteOperationalNotes && note.authorId === currentUser?.id && <button className="btn btn-outline-danger btn-sm" type="button" onClick={() => deleteDoctorNote(note)}>Elimina</button>}</div><small className="text-secondary">{note.author || "Utente"}{note.createdAt ? ` · ${new Intl.DateTimeFormat("it-IT", { dateStyle: "short", timeStyle: "short" }).format(new Date(note.createdAt))}` : ""}</small></article>)}</div>}
+                  {canWriteOperationalNotes && <><label className="form-label" htmlFor="new-doctor-note">Aggiungi una nota operativa</label><textarea className="form-control" id="new-doctor-note" rows="5" value={newDoctorNote} onChange={(event) => { setNewDoctorNote(event.target.value); setDoctorNoteError(""); }} maxLength="4000" autoFocus /></>}
                 </div>
                 <div className="card-footer d-flex justify-content-end gap-2">
                   <button className="btn btn-outline-secondary" type="button" onClick={closeDoctorNotes}>Annulla</button>
-                  <button className="btn btn-primary" type="button" onClick={saveDoctorNote} disabled={!newDoctorNote.trim()}>Aggiungi nota operativa</button>
+                  {canWriteOperationalNotes && <button className="btn btn-primary" type="button" onClick={saveDoctorNote} disabled={!newDoctorNote.trim()}>Aggiungi nota operativa</button>}
                 </div>
               </section>
             </div>

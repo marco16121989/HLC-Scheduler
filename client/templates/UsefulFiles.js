@@ -16,7 +16,7 @@ export const UsefulFiles = ({ files, currentUser }) => {
   const [error, setError] = useState("");
   const [uploading, setUploading] = useState(false);
   const canModifyFiles = getPagePermission(currentUser, "useful-files").edit;
-  const canUpload = ["Presidente", "CAS", "GVP"].includes(currentUser.role) && canModifyFiles;
+  const canUpload = ["Presidente", "CAS", "GVP", "SM"].includes(currentUser.role) && canModifyFiles;
 
   const uploadFile = () => {
     if (!selectedFile) return;
@@ -123,7 +123,7 @@ export const UsefulFiles = ({ files, currentUser }) => {
       </div></section></div>}
       <div className="col-12"><section className="card"><div className="card-header"><h2 className="card-title">Archivio file</h2></div><div className="card-body p-0"><div className="table-responsive"><table className="table table-hover align-middle mb-0 mobile-card-table"><thead><tr><th>Nome file</th><th>Dimensione</th><th>Caricato da</th><th>Data</th><th className="text-end">Azioni</th></tr></thead><tbody>
         {files.length === 0 ? <tr><td className="text-center text-secondary py-4" colSpan="5">Nessun file caricato.</td></tr> : files.map((file) => {
-          const canDelete = canModifyFiles && (currentUser.role === "Presidente" || (["CAS", "GVP"].includes(currentUser.role) && file.createdBy === currentUser.id));
+          const canDelete = canModifyFiles && (currentUser.role === "Presidente" || (["CAS", "GVP", "SM"].includes(currentUser.role) && file.createdBy === currentUser.id));
           return <tr key={file.id}><td data-label="File"><button className="btn btn-link fw-medium p-0 text-start" type="button" onClick={() => openFile(file)} title={`Apri ${file.displayName || file.name}`}>{file.displayName || file.name}</button><div className="small text-secondary">{file.name}</div></td><td data-label="Dimensione">{formatSize(file.size)}</td><td data-label="Caricato da">{file.createdByUsername || "-"}</td><td data-label="Data">{file.createdAt ? new Intl.DateTimeFormat("it-IT", { dateStyle: "short", timeStyle: "short" }).format(new Date(file.createdAt)) : "-"}</td><td className="text-end" data-label="Azioni"><div className="d-inline-flex gap-2"><button className="btn btn-outline-primary btn-sm" type="button" onClick={() => downloadFile(file)}>Scarica</button>{canDelete && <button className="btn btn-outline-danger btn-sm" type="button" onClick={() => deleteFile(file)}>Elimina</button>}</div></td></tr>;
         })}
       </tbody></table></div></div></section></div>

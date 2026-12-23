@@ -1,3 +1,4 @@
+import { createMinistryServantPolicy } from './ministry-servants.js';
 import { createAccountPolicy } from './account-policy.js';
 import { getLoginPasswordError } from '../imports/api/loginPassword.js';
 import { Meteor } from "meteor/meteor";
@@ -53,11 +54,12 @@ import { buildAdminCasCounts, groupUserCountsByCas } from "../imports/utils/admi
 import { buildDatabaseStorageSummary } from "../imports/utils/databaseStorage.js";
 import { PATIENT_REPORT_FIELDS } from "../imports/api/activityReports.js";
 
+const ministryServants=createMinistryServantPolicy({Meteor,getPagePermission,collections:{HospitalsCollection,DepartmentsCollection,DoctorsCollection,PresentationsCollection,HospitalityOffersCollection,UsefulFilesCollection,NotificationsCollection}});
 const accountPolicy=createAccountPolicy({Meteor,Accounts});
 const softwareAccess=createSoftwareAccess({Meteor,Accounts,SoftwareAccessCollection,assertUserReady:accountPolicy.assertAllowed});
 softwareAccess.register();
-const registerHlcMethods=methods=>Meteor.methods(accountPolicy.guardMethods(softwareAccess.guardMethods(methods)));
-const publishHlc=(name,publish)=>Meteor.publish(name,accountPolicy.guardPublication(softwareAccess.guardPublication(publish)));
+const registerHlcMethods=methods=>Meteor.methods(accountPolicy.guardMethods(softwareAccess.guardMethods(ministryServants.guardMethods(methods))));
+const publishHlc=(name,publish)=>Meteor.publish(name,accountPolicy.guardPublication(softwareAccess.guardPublication(ministryServants.guardPublication(name,publish))));
 
 const usefulFileExtensions = new Set([
   "pdf", "jpg", "jpeg", "png", "gif", "webp", "doc", "docx", "odt", "rtf", "txt",
@@ -92,6 +94,10 @@ WebApp.connectHandlers.use("/useful-files/download", (request, response) => {
       return;
     }
     usefulFileDownloadTokens.delete(token);
+    const downloadingUser = download.userId && await Meteor.users.findOneAsync(download.userId);
+    if (!downloadingUser || (downloadingUser.profile?.role === 'SM' && (downloadingUser.profile.disabled || downloadingUser.profile.presidentId !== download.presidentId || !getPagePermission(downloadingUser.profile, 'useful-files').view))) {
+      response.writeHead(403); response.end(); return;
+    }
     const file = await UsefulFilesCollection.findOneAsync(download.fileId, { fields: { dataUrl: 1, name: 1, type: 1 } });
     const encodedData = file?.dataUrl?.split(",", 2)[1];
     if (!encodedData) {
@@ -641,7 +647,7 @@ publishHlc("hlc-data", async function publishHlcData(resources = []) {
   if (role === "GVP") {
     const cursors = [];
     if (wants("users")) {
-      const canViewPermissions = getPagePermission({ ...actor.profile, role }, "permissions").view;
+      const canViewPermissions = getPagePermission({ ...actor.profile, role }, "permissions").view || getPagePermission({ ...actor.profile, role }, "sm").view;
       const gvpUsersSelector = getGvpUsersSelector(actor._id, presidentId, canViewPermissions);
       cursors.push(Meteor.users.find(gvpUsersSelector, { fields: publicUserFields }));
     }
@@ -1018,7 +1024,7 @@ registerHlcMethods(patientDeviceMethods({
     const belongsToPresident = target && (isAdmin
       ? target.profile?.role === "Presidente"
       : (target.profile?.role === "Presidente" && ["CAS", "Presidente"].includes(actorRole) && target._id === actorPresidentId) ||
-        (["CAS", "GVP"].includes(target.profile?.role) && (target.profile?.presidentId === actorPresidentId || target.profile?.associationId === actorPresidentId)));
+        (["CAS", "GVP", "SM"].includes(target.profile?.role) && (target.profile?.presidentId === actorPresidentId || target.profile?.associationId === actorPresidentId)));
     if (!belongsToPresident) throw new Meteor.Error("not-authorized", "Utente non disponibile.");
     const allowedPageIds = new Set(MANAGEABLE_PAGES.map(([pageId]) => pageId));
     const normalized = {};
@@ -1026,6 +1032,7 @@ registerHlcMethods(patientDeviceMethods({
       if (!allowedPageIds.has(pageId) || !permission || typeof permission !== "object") continue;
       normalized[pageId] = { view: Boolean(permission.view), edit: Boolean(permission.view && permission.edit) };
     }
+    if (target.profile?.role === 'SM') for (const pageId of Object.keys(normalized)) normalized[pageId] = getPagePermission({role:'SM',pagePermissions:normalized},pageId);
     if (target.profile?.role === "Presidente") {
       normalized.permissions = { view: true, edit: true };
     }
@@ -1035,7 +1042,7 @@ registerHlcMethods(patientDeviceMethods({
 
   async "hlc.updateRolePagePermissions"(targetRole, permissions) {
     requireUser(this);
-    check(targetRole, Match.OneOf("CAS", "GVP"));
+    check(targetRole, Match.OneOf("CAS", "GVP", "SM"));
     check(permissions, Object);
     const president = await Meteor.users.findOneAsync(this.userId, { fields: publicUserFields });
     const actorRole = president?.profile?.role;
@@ -1047,6 +1054,7 @@ registerHlcMethods(patientDeviceMethods({
       if (!allowedPageIds.has(pageId) || !permission || typeof permission !== "object") continue;
       normalized[pageId] = { view: Boolean(permission.view), edit: Boolean(permission.view && permission.edit) };
     }
+    if (targetRole === 'SM') for (const pageId of Object.keys(normalized)) normalized[pageId] = getPagePermission({role:'SM',pagePermissions:normalized},pageId);
     await Meteor.users.updateAsync({
       "profile.role": targetRole,
       $or: [
@@ -1252,7 +1260,7 @@ registerHlcMethods(patientDeviceMethods({
     check(file, { name: String, displayName: String, type: String, size: Number, dataUrl: String });
     const actor = await Meteor.users.findOneAsync(this.userId);
     const role = actor?.profile?.role;
-    if (!["Presidente", "CAS", "GVP"].includes(role)) {
+    if (!["Presidente", "CAS", "GVP", "SM"].includes(role)) {
       throw new Meteor.Error("not-authorized", "Non puoi caricare file utili.");
     }
     const presidentId = role === "Presidente"
@@ -1305,10 +1313,10 @@ registerHlcMethods(patientDeviceMethods({
     const role = actor?.profile?.role;
     const presidentId = role === "Presidente"
       ? actor._id
-      : ["CAS", "GVP"].includes(role) ? await getActorPresidentId(actor) : "";
+      : ["CAS", "GVP", "SM"].includes(role) ? await getActorPresidentId(actor) : "";
     const file = await UsefulFilesCollection.findOneAsync(fileId);
     const canDelete = file && file.presidentId === presidentId &&
-      (role === "Presidente" || (["CAS", "GVP"].includes(role) && file.createdBy === actor._id));
+      (role === "Presidente" || (["CAS", "GVP", "SM"].includes(role) && file.createdBy === actor._id));
     if (!canDelete) throw new Meteor.Error("not-authorized", "Non puoi eliminare questo file.");
     await UsefulFilesCollection.removeAsync(fileId);
   },
@@ -1323,7 +1331,7 @@ registerHlcMethods(patientDeviceMethods({
     }
     const presidentId = role === "Presidente"
       ? actor._id
-      : ["CAS", "GVP"].includes(role) ? await getActorPresidentId(actor) : "";
+      : ["CAS", "GVP", "SM"].includes(role) ? await getActorPresidentId(actor) : "";
     if (!presidentId) throw new Meteor.Error("not-authorized", "File non disponibile.");
     const file = await UsefulFilesCollection.findOneAsync({ _id: fileId, presidentId }, { fields: { dataUrl: 1, name: 1, type: 1 } });
     if (!file?.dataUrl) throw new Meteor.Error("not-found", "File non trovato.");
@@ -1340,7 +1348,7 @@ registerHlcMethods(patientDeviceMethods({
     }
     const presidentId = role === "Presidente"
       ? actor._id
-      : ["CAS", "GVP"].includes(role) ? await getActorPresidentId(actor) : "";
+      : ["CAS", "GVP", "SM"].includes(role) ? await getActorPresidentId(actor) : "";
     if (!presidentId) throw new Meteor.Error("not-authorized", "File non disponibile.");
     const file = await UsefulFilesCollection.findOneAsync({ _id: fileId, presidentId }, { fields: { _id: 1 } });
     if (!file) throw new Meteor.Error("not-found", "File non trovato.");
@@ -1349,7 +1357,7 @@ registerHlcMethods(patientDeviceMethods({
       if (download.expiresAt < now) usefulFileDownloadTokens.delete(token);
     }
     const token = Random.secret();
-    usefulFileDownloadTokens.set(token, { fileId: file._id, expiresAt: now + 2 * 60 * 1000 });
+    usefulFileDownloadTokens.set(token, { userId: this.userId, presidentId, fileId: file._id, expiresAt: now + 2 * 60 * 1000 });
     return `/useful-files/download?token=${encodeURIComponent(token)}`;
   },
 
@@ -1564,7 +1572,7 @@ registerHlcMethods(patientDeviceMethods({
     });
     const actor = await Meteor.users.findOneAsync(this.userId);
     const role = actor?.profile?.role;
-    if (!["Presidente", "CAS"].includes(role)) {
+    if (!["Presidente", "CAS", "SM"].includes(role)) {
       throw new Meteor.Error("not-authorized", "Solo Presidente e CAS possono creare eventi.");
     }
     const presidentId = await getActorPresidentId(actor);
@@ -1584,8 +1592,8 @@ registerHlcMethods(patientDeviceMethods({
       _id: { $in: requestedIds },
       $or: [
         { _id: presidentId, "profile.role": "Presidente" },
-        { "profile.role": { $in: ["CAS", "GVP"] }, "profile.presidentId": presidentId },
-        { "profile.role": { $in: ["CAS", "GVP"] }, "profile.associationId": presidentId },
+        { "profile.role": { $in: ["CAS", "GVP", "SM"] }, "profile.presidentId": presidentId },
+        { "profile.role": { $in: ["CAS", "GVP", "SM"] }, "profile.associationId": presidentId },
       ],
     }, { fields: publicUserFields }).fetchAsync();
     if (inviteeUsers.length === 0) {
@@ -1987,7 +1995,7 @@ registerHlcMethods(patientDeviceMethods({
       throw new Meteor.Error("not-authorized", "Operazione riservata agli amministratori.");
     }
     const target = await Meteor.users.findOneAsync(userId);
-    if (!["CAS", "GVP"].includes(target?.profile?.role)) {
+    if (!["CAS", "GVP", "SM"].includes(target?.profile?.role)) {
       throw new Meteor.Error("invalid-user", "Utente non valido.");
     }
     await Meteor.users.updateAsync(userId, { $set: { "profile.disabled": !active } });
@@ -2098,7 +2106,7 @@ registerHlcMethods(patientDeviceMethods({
     const presidentId =
       role === "Presidente"
         ? actor._id
-        : role === "CAS"
+        : ["CAS", "SM"].includes(role)
           ? actor.profile.presidentId || actor.profile.associationId
           : null;
 
@@ -2352,7 +2360,7 @@ registerHlcMethods(patientDeviceMethods({
     const role = actor?.profile?.role;
     const presidentId = role === "Presidente"
       ? actor._id
-      : ["CAS", "GVP"].includes(role)
+      : ["CAS", "GVP", "SM"].includes(role)
         ? await getActorPresidentId(actor)
         : "";
     if (role !== "Admin" && !presidentId) {
@@ -2477,7 +2485,7 @@ registerHlcMethods(patientDeviceMethods({
     const actorRole = actor?.profile?.role;
     const presidentId = await getActorPresidentId(actor);
     const canManageCas = actorRole === "Presidente" ||
-      (actorRole === "CAS" && getPagePermission({ ...actor.profile, role: actorRole }, "cas").edit && casUserId !== actor._id);
+      (["CAS", "SM"].includes(actorRole) && getPagePermission({ ...actor.profile, role: actorRole }, "cas").edit && casUserId !== actor._id);
     if (!canManageCas || !presidentId) {
       throw new Meteor.Error("not-authorized", "Non puoi modificare i reparti di questo CAS.");
     }
@@ -2525,7 +2533,7 @@ registerHlcMethods(patientDeviceMethods({
     const actorPresidentId =
       actorRole === "Presidente"
         ? actor._id
-        : actorRole === "CAS"
+        : ["CAS", "SM"].includes(actorRole)
           ? actor.profile.presidentId || actor.profile.associationId
           : actorRole === "GVP"
             ? actor.profile.presidentId || actorLinkedCas?.profile?.presidentId || actorLinkedCas?.profile?.associationId ||
@@ -2535,10 +2543,9 @@ registerHlcMethods(patientDeviceMethods({
     const casCanCreateGvp = actorRole === "CAS" && getPagePermission({ ...actor.profile, role: actorRole }, "gvp").edit;
     const gvpCanCreateGvp = actorRole === "GVP" && getPagePermission({ ...actor.profile, role: actorRole }, "gvp").edit;
     const canManage = (record) => {
-      if (actorRole === "Admin") {
-        return true;
-      }
-
+      if (actorRole === "Admin") return true;
+      if (record.role === 'SM' && record.id !== actor._id) return record.presidentId === actorPresidentId && (actorRole === 'Presidente' || getPagePermission({...actor.profile,role:actorRole},'sm').edit);
+      if (actorRole === 'SM') return record.id !== actor._id && record.presidentId === actorPresidentId && Boolean(getPagePermission({...actor.profile,role:actorRole},({CAS:'cas',GVP:'gvp',SM:'sm'})[record.role]).edit);
       if (actorRole === "Presidente") {
         return ["CAS", "GVP"].includes(record.role) && record.presidentId === actor._id;
       }
@@ -2563,13 +2570,14 @@ registerHlcMethods(patientDeviceMethods({
       return false;
     };
 
-    if (!["Admin", "Presidente", "CAS", "GVP"].includes(actorRole)) {
+    if (!["Admin", "Presidente", "CAS", "GVP", "SM"].includes(actorRole)) {
       throw new Meteor.Error("not-authorized", "Non puoi gestire gli utenti.");
     }
 
     const retainedIds = [];
     for (const record of records) {
       check(record.username, String);
+      if (!["Admin", "Presidente", "CAS", "GVP", "SM"].includes(record.role)) throw new Meteor.Error("invalid-role", "Ruolo non valido.");
       let account = record.id
         ? await Meteor.users.findOneAsync(record.id)
         : null;
@@ -2577,9 +2585,9 @@ registerHlcMethods(patientDeviceMethods({
       if (isProtectedPresidentAccount(account) && record.role !== "Presidente") {
         throw new Meteor.Error("protected-president", "L'account del Presidente non può cambiare ruolo o essere eliminato.");
       }
-      const isDelegatedCasRecord = actorRole === "CAS" &&
+      const isDelegatedCasRecord = ["CAS", "SM"].includes(actorRole) &&
         (account ? account.profile?.role === "CAS" : record.role === "CAS");
-      const isDelegatedGvpRecord = ["Presidente", "CAS", "GVP"].includes(actorRole) &&
+      const isDelegatedGvpRecord = ["Presidente", "CAS", "GVP", "SM"].includes(actorRole) &&
         (account ? account.profile?.role === "GVP" : record.role === "GVP");
       const requestedGvpCasIds = Array.isArray(record.casIds)
         ? record.casIds
@@ -2633,13 +2641,13 @@ registerHlcMethods(patientDeviceMethods({
         hospitalAssignments:
           record.hospitalAssignments ?? account?.profile?.hospitalAssignments ?? [],
         disabled: record.disabled ?? account?.profile?.disabled ?? false,
-        canInsertCas: actorRole === "CAS"
+        canInsertCas: ["CAS", "SM"].includes(actorRole)
           ? account?.profile?.canInsertCas ?? false
           : record.canInsertCas ?? account?.profile?.canInsertCas ?? false,
         canInsertGvp: actorRole === "GVP" || isDelegatedCasRecord
           ? account?.profile?.canInsertGvp ?? false
           : record.canInsertGvp ?? account?.profile?.canInsertGvp ?? false,
-        isSecretary: actorRole === "CAS"
+        isSecretary: ["CAS", "SM"].includes(actorRole)
           ? account?.profile?.isSecretary ?? false
           : record.isSecretary ?? account?.profile?.isSecretary ?? false,
         casMembership: actorRole === "Admin" && record.role === "Presidente"
@@ -2647,6 +2655,10 @@ registerHlcMethods(patientDeviceMethods({
           : account?.profile?.casMembership ?? "",
       };
 
+      if (record.role === 'SM') {
+        Object.assign(profile,{hospitalAssignments:[],hospitalId:'',departmentId:'',casId:'',casIds:[],associationId:'',isSecretary:false,canInsertCas:false,canInsertGvp:false});
+        if (!account || account.profile?.role !== 'SM') profile.pagePermissions = {};
+      }
       if (!account) {
         const canCreateCas = casCanCreateCas && record.role === "CAS" && record.presidentId === actorPresidentId;
         if (!canManage(record) && !canCreateCas) {
@@ -2698,7 +2710,7 @@ registerHlcMethods(patientDeviceMethods({
 
 registerPatientBackups({PatientsCollection,NotificationsCollection,getActorPresidentId,
   getMongoDb:()=>MongoInternals.defaultRemoteCollectionDriver().mongo.db,
-  guardMethods:methods=>accountPolicy.guardMethods(softwareAccess.guardMethods(methods)),
+  guardMethods:methods=>accountPolicy.guardMethods(softwareAccess.guardMethods(ministryServants.guardMethods(methods))),
   isImpersonating:connectionId=>impersonationConnectionTokens.has(connectionId)});
 
 const ensurePerformanceIndexes = async () => {

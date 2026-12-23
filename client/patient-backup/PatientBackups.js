@@ -23,7 +23,7 @@ export function PatientBackups() {
   useEffect(()=>{
     setAcknowledged(false);setPanel(false);setCode('');setNewCode('');setCodeSaved(false);setError('');
     setPassword('');setConfirmation('');
-    vault.begin(account);
+    vault.begin(account?.profile?.role === 'SM' ? null : account);
     return () => { void vault.begin(null); };
   },[identity]);
   useEffect(()=>{
@@ -46,7 +46,7 @@ export function PatientBackups() {
     document.addEventListener('focusin',focus);document.addEventListener('keydown',trap);
     return()=>{document.body.style.overflow=overflow;document.removeEventListener('focusin',focus);document.removeEventListener('keydown',trap);if(previous?.isConnected)previous.focus();};
   },[visible]);
-  if(!account || account.profile?.role==='Admin')return null;
+  if(!account || ['Admin','SM'].includes(account.profile?.role))return null;
   const run=async fn=>{setError('');setBusy(true);try{await fn();}catch(e){setError(e.reason || e.message);}finally{setBusy(false);}};
   return <>
     {visible && <div className="patient-backup-overlay"><section ref={dialog} tabIndex={-1} className="patient-backup-dialog" role="dialog" aria-modal="true" aria-labelledby="patient-backup-title" aria-busy={loading || busy}>

@@ -23,3 +23,5 @@ require('./loginPassword.cjs');
 require('./passwordVisibility.cjs');
 
 require('./crossDeviceStartup.cjs');
+
+require('./ministryServants.cjs');

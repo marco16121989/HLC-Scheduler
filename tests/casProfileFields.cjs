@@ -5,7 +5,7 @@ const path = require("node:path");
 const swc = require("@swc/core");
 const React = require("react");
 
-for (const role of ["CAS", "GVP"]) test(`${role} profile fields are displayed, editable, normalized and retained when reopening`, async () => {
+for (const role of ["CAS", "GVP", "SM"]) test(`${role} profile fields are displayed, editable, normalized and retained when reopening`, async () => {
   let users = [
     { id: "p", role: "Presidente", username: "Presidente" },
     { id: "c", role, username: "Member", presidentId: "p", firstName: "Anna", lastName: "Rossi", email: "anna@example.it", phone: "012345" },
