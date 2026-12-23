@@ -1,6 +1,32 @@
 {
-  "lastProcessedCommit": "19f0a9a4b846a2bfd5b54899c25a4736fdaff60f",
+  "lastProcessedCommit": "2dca2ac87cef97be9c43f64c534831c7019a17cb",
   "updates": [
+    {
+      "version": "1.0.21",
+      "releaseNumber": 21,
+      "sourceCommit": "2dca2ac87cef97be9c43f64c534831c7019a17cb",
+      "date": "2026-12-23",
+      "summary": "Aggiornamenti alle funzionalità del gestionale",
+      "changes": [
+        "Aggiornate le sezioni ospedali, reparti e medici.",
+        "Aggiornato il rapporto annuale CAS.",
+        "Aggiornate le funzionalità del gestionale.",
+        "Aggiornata la gestione dei pazienti."
+      ]
+    },
+    {
+      "version": "1.0.20",
+      "releaseNumber": 20,
+      "sourceCommit": "fa2112013beb55f34305d9fcac24b9264ffaad34",
+      "date": "2026-12-23",
+      "summary": "Aggiornamenti alle funzionalità del gestionale",
+      "changes": [
+        "Aggiornate le sezioni ospedali, reparti e medici.",
+        "Aggiornato il rapporto annuale CAS.",
+        "Aggiornate le funzionalità del gestionale.",
+        "Aggiornata la gestione dei pazienti."
+      ]
+    },
     {
       "version": "1.0.19",
       "releaseNumber": 19,
