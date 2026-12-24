@@ -48,7 +48,8 @@ function fixture(initialCasIds, currentUser = null, initialHlc30, contacts = {})
   const edit = () => render().find((node) => node.type === "tr" && node.key === "d").props.onClick();
   const select = (id, checked) => render().find((node) => node.props?.id === `doctor-cas-${id}`).props.onChange({ target: { checked } });
   const save = () => render().find((node) => node.type === "form").props.onSubmit({ preventDefault() {} });
-  return { render, edit, select, save, records: () => doctors };
+  const create = () => render().find(node => node.type === 'button' && node.props.children === 'Inserisci').props.onClick();
+  return { render, edit, select, save, create, records: () => doctors };
 }
 
 test("assigns multiple CAS, retains selections on reopening, and displays their names", () => {
@@ -159,4 +160,75 @@ test('the existing manual-entry validation still rejects changing an email to an
  view.edit();view.render().find(n=>n.props?.id==='doctor-email').props.onChange({target:{value:shared}});view.save();
  assert.equal(view.records()[0].email,original);
  assert.ok(view.render().some(n=>n.props?.role==='alert'&&JSON.stringify(n).includes('associata a un altro medico')));
+});
+
+test('doctor HLC-37 flag defaults off for existing records, persists on reopening and can be disabled again', () => {
+  const view = fixture();
+  const flag = () => view.render().find(node => node.props?.id === 'doctor-hlc37-follow-up');
+  const status = () => view.render().find(node => node.type === 'td' && node.props['data-label'] === 'HLC-37').props.children;
+  assert.equal(view.render().find(node => node.type === 'th').key, 'hlc37FollowUpActive');
+  assert.match(status().props.className, /text-danger/);
+  assert.equal(status().props['aria-label'], 'Follow up HLC-37 non attivo');
+  view.edit();
+  assert.equal(flag().props.checked, false);
+  assert.ok(view.render().some(node => node.type === 'label' && node.props.children === 'Follow up attivo (HLC-37)'));
+  flag().props.onChange({ target: { checked: true } }); view.save();
+  assert.equal(view.records()[0].hlc37FollowUpActive, true);
+  assert.match(status().props.className, /text-success/);
+  assert.equal(status().props['aria-label'], 'Follow up HLC-37 attivo');
+  assert.deepEqual(view.records()[0].departmentIds, ['dep']);
+  view.edit(); assert.equal(flag().props.checked, true);
+  flag().props.onChange({ target: { checked: false } }); view.save();
+  assert.equal(view.records()[0].hlc37FollowUpActive, false);
+  assert.match(status().props.className, /text-danger/);
+  view.edit(); assert.equal(flag().props.checked, false);
+});
+
+test('new doctor starts with HLC-37 off after editing an enabled doctor and saves the selected value', () => {
+  const view = fixture(undefined, null, undefined, { primary: { hlc37FollowUpActive: true } });
+  const field = id => view.render().find(node => node.props?.id === id);
+  view.edit(); assert.equal(field('doctor-hlc37-follow-up').props.checked, true);
+  view.create(); assert.equal(field('doctor-hlc37-follow-up').props.checked, false);
+  field('doctor-first-name').props.onChange({ target: { value: 'Anna' } });
+  field('doctor-last-name').props.onChange({ target: { value: 'Bianchi' } });
+  field('doctor-hlc37-follow-up').props.onChange({ target: { checked: true } });
+  // La validazione richiede almeno un reparto per il nuovo medico.
+  const hospital = view.render().find(node => node.type === 'label' && node.props.className === 'form-check profile-hospital-title');
+  hospital.props.children[0].props.onChange();
+  view.render().find(node => node.type === 'label' && node.props.children?.some?.(child => child?.props?.children === 'Reparto')).props.children[0].props.onChange();
+  view.save();
+  assert.equal(view.records().length, 2);
+  assert.equal(view.records()[1].hlc37FollowUpActive, true);
+  view.create(); assert.equal(field('doctor-hlc37-follow-up').props.checked, false);
+});
+
+test('doctor header sorting toggles all three columns, handles tied names and preserves filters with matching mobile choices', () => {
+  const view = fixture(undefined, null, undefined, { others: [
+    { id: 'a', presidentId: 'p', firstName: 'Álvaro', lastName: 'Bianchi', hlc37FollowUpActive: true },
+    { id: 'b', presidentId: 'p', firstName: 'anna', lastName: 'Verdi', hlc37FollowUpActive: false },
+    { id: 'c', presidentId: 'p', firstName: 'Zeno', lastName: 'Bianchi', hlc37FollowUpActive: true },
+    { id: 'e', presidentId: 'p', firstName: 'Luca', lastName: 'Rossi', hlc37FollowUpActive: true },
+    { id: 'foreign', presidentId: 'other', firstName: 'Aa', lastName: 'Aa', hlc37FollowUpActive: true },
+  ] });
+  const order = () => view.render().filter(node => node.type === 'tr' && node.props.className === 'doctor-clickable-row').map(node => node.key);
+  const header = key => view.render().find(node => node.type === 'th' && node.key === key);
+  const click = key => header(key).props.children.props.onClick();
+  assert.deepEqual(order(), ['a', 'c', 'e', 'd', 'b']);
+  assert.equal(header('lastName').props['aria-sort'], 'ascending');
+  click('lastName'); assert.deepEqual(order(), ['b', 'e', 'd', 'a', 'c']);
+  click('firstName'); assert.deepEqual(order(), ['a', 'b', 'e', 'd', 'c']);
+  click('firstName'); assert.deepEqual(order(), ['c', 'd', 'e', 'b', 'a']);
+  click('hlc37FollowUpActive'); assert.deepEqual(order(), ['a', 'c', 'e', 'd', 'b']);
+  assert.equal(header('hlc37FollowUpActive').props['aria-sort'], 'descending');
+  click('hlc37FollowUpActive'); assert.deepEqual(order(), ['d', 'b', 'a', 'c', 'e']);
+  const mobile = () => view.render().find(node => node.props?.id === 'doctor-sort');
+  assert.equal(mobile().props.value, 'hlc37FollowUpActive:asc');
+  mobile().props.onChange({ target: { value: 'firstName:asc' } });
+  assert.deepEqual(order(), ['a', 'b', 'e', 'd', 'c']);
+  view.render().find(node => node.props?.id === 'doctor-name-filter').props.onChange({ target: { value: 'Rossi' } });
+  assert.deepEqual(order(), ['e', 'd']);
+  click('hlc37FollowUpActive'); assert.deepEqual(order(), ['e', 'd']);
+  click('hlc37FollowUpActive'); assert.deepEqual(order(), ['d', 'e']);
+  assert.equal(view.render().find(node => node.props?.id === 'doctor-name-filter').props.value, 'Rossi');
+  assert.deepEqual(view.records().map(doctor => doctor.id), ['d', 'a', 'b', 'c', 'e', 'foreign']);
 });

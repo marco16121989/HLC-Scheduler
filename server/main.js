@@ -1,4 +1,5 @@
 import { createMinistryServantPolicy } from './ministry-servants.js';
+import { createCasDoctorAssignmentMethod } from './cas-doctor-assignments.js';
 import { createAccountPolicy } from './account-policy.js';
 import { getLoginPasswordError } from '../imports/api/loginPassword.js';
 import { Meteor } from "meteor/meteor";
@@ -653,7 +654,7 @@ publishHlc("hlc-data", async function publishHlcData(resources = []) {
     }
     if (wants("hospitals")) cursors.push(HospitalsCollection.find({ presidentId }));
     if (wants("hospitality")) cursors.push(HospitalityOffersCollection.find(getPagePermission({ ...actor.profile, role }, "hospitality").view ? { presidentId } : { _id: null }, { sort: { hostName: 1 } }));
-    if (wants("doctors")) cursors.push(DoctorsCollection.find({ presidentId }, { fields: { presidentId: 1, firstName: 1, lastName: 1, phone: 1, email: 1, doctorType: 1, professionalRole: 1, notes: 1, doctorNotes: 1, officeInstructions: 1, departmentIds: 1, casIds: 1 } }));
+    if (wants("doctors")) cursors.push(DoctorsCollection.find({ presidentId }, { fields: { presidentId: 1, firstName: 1, lastName: 1, phone: 1, email: 1, doctorType: 1, professionalRole: 1, hlc37FollowUpActive: 1, notes: 1, doctorNotes: 1, officeInstructions: 1, departmentIds: 1, casIds: 1 } }));
     if (wants("files") && getPagePermission({ ...actor.profile, role }, "useful-files").view) cursors.push(UsefulFilesCollection.find({ presidentId }, { fields: { dataUrl: 0 }, sort: { createdAt: -1 } }));
     if (wants("absences")) {
       const organizationUserIds = (await Meteor.users.find({ $or: [{ _id: presidentId }, { "profile.presidentId": presidentId }, { "profile.associationId": presidentId }] }, { fields: { _id: 1 } }).fetchAsync()).map((user) => user._id);
@@ -2571,6 +2572,7 @@ registerHlcMethods(patientDeviceMethods({
     }
 
     const retainedIds = [];
+    const createdUsers = [];
     for (const record of records) {
       check(record.username, String);
       if (!["Admin", "Presidente", "CAS", "GVP", "SM"].includes(record.role)) throw new Meteor.Error("invalid-role", "Ruolo non valido.");
@@ -2672,6 +2674,7 @@ registerHlcMethods(patientDeviceMethods({
           profile,
         });
         retainedIds.push(newId);
+        createdUsers.push({ temporaryId: record.id || '', id: newId });
         continue;
       }
 
@@ -2701,8 +2704,15 @@ registerHlcMethods(patientDeviceMethods({
         await Meteor.users.removeAsync(removedUser._id);
       }
     }
+    return { createdUsers };
   },
 }));
+
+registerHlcMethods({
+  'hlc.assignDoctorsFromCasDepartments': createCasDoctorAssignmentMethod({
+    Meteor, check, requireUser, getPagePermission, getActorPresidentId, HospitalsCollection, DoctorsCollection,
+  }),
+});
 
 registerPatientBackups({PatientsCollection,NotificationsCollection,getActorPresidentId,
   getMongoDb:()=>MongoInternals.defaultRemoteCollectionDriver().mongo.db,

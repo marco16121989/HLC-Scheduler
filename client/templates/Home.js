@@ -388,6 +388,12 @@ export const Home = ({
         <div className="sidebar-wrapper">
           <nav className="mt-2">
             <ul className="nav sidebar-menu flex-column" role="menu">{user.role === 'SM' ? <MinistryServantMenu user={user} activeView={activeView} onOpen={openView} /> : <>
+              {["Presidente", "CAS", "GVP"].includes(user.role) && canViewPage("donations") && <li className="nav-item menu-order-donation">
+                <button className={`nav-link w-100 ${activeView === "donations" ? "active" : ""}`} type="button" onClick={() => openView("donations")}>
+                  <MenuIcon name="donation" />
+                  <p>Sostieni il progetto</p>
+                </button>
+              </li>}
               <li className="sidebar-section-label menu-order-tools">Strumenti</li>
               {user.role === "Admin" && <li className="nav-item menu-order-tools">
                 <button className={`nav-link w-100 ${activeView === "admin-tools" ? "active" : ""}`} type="button" onClick={() => openView("admin-tools")}>
@@ -478,12 +484,6 @@ export const Home = ({
                 <button className={`nav-link w-100 ${activeView === "support" ? "active" : ""}`} type="button" onClick={() => openView("support")}>
                   <MenuIcon name="support" />
                   <p>Segnalazioni</p>
-                </button>
-              </li>}
-              {["Presidente", "CAS", "GVP"].includes(user.role) && canViewPage("donations") && <li className="nav-item menu-order-support-item">
-                <button className={`nav-link w-100 ${activeView === "donations" ? "active" : ""}`} type="button" onClick={() => openView("donations")}>
-                  <MenuIcon name="donation" />
-                  <p>Sostieni il progetto</p>
                 </button>
               </li>}
               {user.role === "Admin" && (

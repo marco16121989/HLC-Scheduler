@@ -24,7 +24,7 @@ export function createMinistryServantPolicy({ Meteor, getPagePermission, collect
         let allowed = accountMethods.has(name);
         if (['hlc.applyRecordChanges', 'hlc.replaceRecords'].includes(name)) allowed = can(actor, pageForKind[args[0]], 'edit');
         else if (name === 'hlc.syncUsers') allowed = ['cas', 'gvp', 'sm'].some(page => can(actor, page, 'edit'));
-        else if (name === 'hlc.updateCasHospitalAssignments') allowed = can(actor, 'cas', 'edit');
+        else if (['hlc.updateCasHospitalAssignments', 'hlc.assignDoctorsFromCasDepartments'].includes(name)) allowed = can(actor, 'cas', 'edit');
         else if (operations[name]) allowed = can(actor, ...operations[name]);
         if (!allowed) throw denied();
       }

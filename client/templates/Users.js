@@ -176,6 +176,7 @@ const createEmptyForm = (role, manager, users) => {
 };
 
 export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager = null, managedRole = null }) => {
+  const useModalForm = ["CAS", "GVP", "SM"].includes(managedRole);
   const isPresidentManager = manager?.role === "Presidente";
   const isCasManager = manager?.role === "CAS";
   const isGvpManager = manager?.role === "GVP";
@@ -202,10 +203,13 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
   );
   const [editingId, setEditingId] = useState(null);
   const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const submittingRef = useRef(false);
   const [casFilter, setCasFilter] = useState("all");
   const [hospitalFilter, setHospitalFilter] = useState("all");
   const [departmentFilter, setDepartmentFilter] = useState("all");
   const [mobileFormOpen, setMobileFormOpen] = useState(false);
+  const formDialogRef = useRef(null);
   const [detailPresidentId, setDetailPresidentId] = useState(null);
   const [presidentSearch, setPresidentSearch] = useState("");
   const [expandedPresidentRegions, setExpandedPresidentRegions] = useState([]);
@@ -222,6 +226,39 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
     setDetailPresidentId(null);
     setPresidentSearch("");
   }, [managedRole, manager?.id]);
+
+  useEffect(() => {
+    if (!useModalForm || !mobileFormOpen) return;
+    const previousFocus = document.activeElement;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const dialog = formDialogRef.current;
+    dialog?.querySelector("input:not([readonly])")?.focus();
+    const onKeyDown = (event) => {
+      // La conferma di associazione dei medici gestisce autonomamente il focus.
+      if (document.querySelector(".confirm-dialog-backdrop")) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeMobileForm();
+      }
+      if (event.key !== "Tab") return;
+      const controls = [...dialog.querySelectorAll("input, select, button, textarea, a[href], [tabindex]")]
+        .filter(element => !element.disabled && element.tabIndex >= 0 && element.getClientRects().length > 0);
+      const first = controls[0], last = controls[controls.length - 1];
+      if (!first) { event.preventDefault(); return; }
+      if (event.shiftKey && (document.activeElement === first || !dialog.contains(document.activeElement))) {
+        event.preventDefault(); last.focus();
+      } else if (!event.shiftKey && (document.activeElement === last || !dialog.contains(document.activeElement))) {
+        event.preventDefault(); first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.body.style.overflow = previousOverflow;
+      if (document.contains(previousFocus)) previousFocus.focus();
+    };
+  }, [useModalForm, mobileFormOpen]);
   const formHospitalAssignments = Array.isArray(form.hospitalAssignments)
     ? form.hospitalAssignments
     : form.hospitalId
@@ -233,6 +270,8 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
 
   const isEditing = editingId !== null;
   const editingUser = users.find((user) => user.id === editingId);
+  const isEditingOwnPresident = managedRole === "CAS" && isPresidentManager &&
+    editingUser?.role === "Presidente" && editingUser.id === manager.id;
   const managerPresidentId = isServantManager ? manager.presidentId : isPresidentManager
     ? manager.id
     : isCasManager
@@ -292,12 +331,13 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
   };
 
   const closeMobileForm = () => {
+    if (submittingRef.current) return;
     resetForm();
     setMobileFormOpen(false);
   };
 
   const canEditUser = (user) =>
-    (isPresidentManager && user.role !== "Presidente") ||
+    (isPresidentManager && (user.role !== "Presidente" || (managedRole === "CAS" && user.id === manager.id))) ||
     (isCasManager && getPagePermission(manager, "cas").edit && user.role === "CAS" && user.id !== manager.id) ||
     (isCasManager && getPagePermission(manager, "gvp").edit && user.role === "GVP" && getPresidentId(user, users) === managerPresidentId);
   const canEditManagedUser = (user) =>
@@ -332,8 +372,9 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+    if (submittingRef.current) return;
     const username = isEditing ? form.username : formatUserName(form.username);
-    const role = availableRoles.includes(form.role) ? form.role : availableRoles[0];
+    const role = isEditingOwnPresident ? "Presidente" : availableRoles.includes(form.role) ? form.role : availableRoles[0];
     const presidentId = isTeamManager
       ? managerPresidentId || getDefaultPresidentId(role, manager, users)
       : ["CAS", "GVP", "SM"].includes(role)
@@ -355,7 +396,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
         ))
       : [];
     const validCasId = validCasIds[0] || "";
-    const hospitalAssignments = ["CAS", "GVP"].includes(role)
+    const hospitalAssignments = ["CAS", "GVP"].includes(role) || isEditingOwnPresident
       ? formHospitalAssignments.flatMap((assignment) => {
           const hospital = availableHospitals.find(
             (item) => item.id === assignment.hospitalId,
@@ -405,7 +446,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
       return;
     }
 
-    if (form.password && form.password !== "1234") {
+    if (form.password && (form.password !== "1234" || isEditingOwnPresident)) {
       const passwordError = getLoginPasswordError(form.password);
       if (passwordError) { setError(passwordError); return; }
     }
@@ -448,8 +489,29 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
       } : {}),
     };
 
+    submittingRef.current = true;
+    setSaving(true);
+    let savedUserId = editingId;
+    let userSaved = false;
     try {
-      if (isEditing) {
+      const associateDoctors = (role === "CAS" || isEditingOwnPresident) && hospitalAssignments.length > 0 && await confirmAction(
+        "Vuoi associare questo membro CAS anche ai medici dei reparti assegnati nelle strutture selezionate?" +
+        (hospitalAssignments.some(assignment => !assignment.departmentIds.length) ? " Per le strutture senza reparti specifici verranno considerati tutti i reparti." : "") +
+        " Le assegnazioni già presenti sui medici verranno mantenute.",
+        { title: "Associa i medici al membro CAS", confirmLabel: "Sì, associa i medici", cancelLabel: "No, salva solo i reparti", tone: "primary" },
+      );
+      if (isEditingOwnPresident) {
+        await Meteor.callAsync("hlc.updateMyProfile", {
+          username: editingUser.username,
+          firstName: form.firstName,
+          lastName: form.lastName,
+          email: form.email,
+          emailNotifications: Boolean(editingUser.emailNotifications),
+          phone: form.phone,
+          password: form.password,
+          hospitalAssignments,
+        });
+      } else if (isEditing) {
         if (role === "CAS") {
           await Meteor.callAsync("hlc.updateCasHospitalAssignments", editingId, hospitalAssignments);
         }
@@ -488,24 +550,40 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
           }),
         );
       } else {
-        await setUsers((current) => [
+        const temporaryId = crypto.randomUUID();
+        const result = await setUsers((current) => [
           ...current,
           {
-            id: crypto.randomUUID(),
+            id: temporaryId,
             ...updatedUser,
             password: form.password,
           },
         ]);
+        savedUserId = result?.createdUsers?.find(item => item.temporaryId === temporaryId)?.id;
+      }
+      userSaved = true;
+      if (associateDoctors) {
+        if (!savedUserId) throw new Error("Riapri la scheda del membro CAS per associare i medici.");
+        if (!isEditing) {
+          setEditingId(savedUserId);
+          setForm(current => ({ ...current, password: "" }));
+        }
+        await Meteor.callAsync("hlc.assignDoctorsFromCasDepartments", savedUserId);
       }
 
       resetForm();
       setMobileFormOpen(false);
     } catch (methodError) {
-      setError(methodError.reason || methodError.message || "Impossibile salvare l'utente.");
+      const message = methodError.reason || methodError.message || "Impossibile salvare l'utente.";
+      setError(userSaved ? "Utente salvato. Associazione dei medici non completata: " + message : message);
+    } finally {
+      submittingRef.current = false;
+      setSaving(false);
     }
   };
 
   const handleEdit = (user) => {
+    if (submittingRef.current) return;
     if (isTeamManager && !visibleUsers.some((item) => item.id === user.id)) {
       return;
     }
@@ -518,7 +596,8 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
       email: user.email || "",
       phone: user.phone || "",
       password: "",
-      role: availableRoles.includes(user.role) ? user.role : availableRoles[0],
+      role: managedRole === "CAS" && isPresidentManager && user.role === "Presidente" && user.id === manager.id
+        ? "Presidente" : availableRoles.includes(user.role) ? user.role : availableRoles[0],
       presidentId: getPresidentId(user, users),
       casId: getCasId(user),
       casIds: getCasIds(user),
@@ -568,6 +647,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
   };
 
   const handleDelete = async (user) => {
+    if (submittingRef.current) return;
     if (isProtectedPresidentAccount(user)) return;
     const canDelete =
       manager?.role === "Admin" ||
@@ -813,14 +893,17 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
             </div>
             {canCreateManagedRole && (
               <button
-                className="btn btn-primary users-mobile-insert"
+                className={`btn btn-primary ${useModalForm ? "users-modal-insert" : "users-mobile-insert"}`}
+                aria-label={useModalForm ? `Inserisci ${roleLabel(managedRole)}` : undefined}
+                title={useModalForm ? `Inserisci ${roleLabel(managedRole)}` : undefined}
+                disabled={saving}
                 type="button"
                 onClick={() => {
                   resetForm();
                   setMobileFormOpen(true);
                 }}
               >
-                Inserisci
+                {useModalForm ? <span aria-hidden="true">+</span> : "Inserisci"}
               </button>
             )}
           </div>
@@ -829,7 +912,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
 
       <div className="app-content">
         <div className="container-fluid">
-          <div className="row g-3">
+          <div className={`row g-3${useModalForm ? " users-modal-layout" : ""}`}>
             {canCreateManagedRole && <>
               {mobileFormOpen && (
                 <button
@@ -839,12 +922,12 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
                   onClick={closeMobileForm}
                 />
               )}
-              <div className={`col-12 col-lg-5 users-form-column ${mobileFormOpen ? "is-mobile-open" : ""}`}>
-              <section className="card users-form-card" role={mobileFormOpen ? "dialog" : undefined} aria-modal={mobileFormOpen ? "true" : undefined}>
+              <div className={`col-12 col-lg-5 users-form-column ${mobileFormOpen ? "is-mobile-open" : ""}`} onMouseDown={useModalForm ? (event) => { if (event.target === event.currentTarget) closeMobileForm(); } : undefined}>
+              <section className="card users-form-card" ref={formDialogRef} role={mobileFormOpen ? "dialog" : undefined} aria-modal={mobileFormOpen ? "true" : undefined} aria-labelledby="users-form-title">
                 <div className="card-header users-form-header">
-                  <h2 className="card-title">
+                  <h2 className="card-title" id="users-form-title">
                     {managedRole
-                      ? `${isEditing ? "Modifica" : "Inserisci"} ${roleLabel(managedRole)}`
+                      ? `${isEditing ? "Modifica" : "Inserisci"} ${roleLabel(isEditingOwnPresident ? "Presidente" : managedRole)}`
                       : isEditing ? "Modifica utente" : "Inserisci utente"}
                   </h2>
                   <button
@@ -854,7 +937,8 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
                     onClick={closeMobileForm}
                   />
                 </div>
-                <form onSubmit={handleSubmit}>
+                <form onSubmit={handleSubmit} aria-busy={saving}>
+                  <fieldset disabled={saving} className="border-0 p-0 m-0">
                   <div className="card-body">
                     {error && (
                       <div className="alert alert-danger py-2" role="alert">
@@ -868,19 +952,20 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
                         Nome utente
                       </label>
                       <input
-                        className="form-control"
+                        className={`form-control${isEditing ? " bg-body-secondary" : ""}`}
                         id="user-username"
                         readOnly={isEditing}
                         name="username"
                         type="text"
                         value={form.username}
-                        onChange={handleChange}
+                        onChange={isEditing ? undefined : handleChange}
                         autoComplete="username"
                         required
                       />
+                      {isEditing && <small className="text-secondary">Il nome utente non è modificabile.</small>}
                     </div>
 
-                    {["CAS", "GVP", "SM"].includes(form.role) && <>
+                    {(["CAS", "GVP", "SM"].includes(form.role) || isEditingOwnPresident) && <>
                       {[["firstName", "Nome", "text", "given-name"], ["lastName", "Cognome", "text", "family-name"], ["email", "Email", "email", "email"], ["phone", "Telefono", "tel", "tel"]].map(([name, label, type, autoComplete]) => <div className="mb-3" key={name}>
                         <label className="form-label" htmlFor={`user-${name}`}>{label}</label>
                         <input className="form-control" id={`user-${name}`} name={name} type={type} autoComplete={autoComplete} value={form[name]} onChange={handleChange} />
@@ -905,7 +990,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
                       </div>
                     )}
 
-                    {form.role === "Presidente" && (
+                    {form.role === "Presidente" && !isEditingOwnPresident && (
                       <div className="mb-3">
                         <label className="form-label" htmlFor="user-cas-membership">CAS di appartenenza</label>
                         <input
@@ -961,7 +1046,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
                       </div>
                     )}
 
-                    {["CAS", "GVP"].includes(form.role) && (
+                    {(["CAS", "GVP"].includes(form.role) || isEditingOwnPresident) && (
                       <fieldset className="mb-3">
                         <legend className="form-label">Ospedali e reparti associati</legend>
                         {availableHospitals.length === 0 ? (
@@ -1036,7 +1121,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
                         autoComplete="new-password"
                         required={!isEditing}
                       />
-                      <div className="form-text">{LOGIN_PASSWORD_MESSAGE} Puoi assegnare 1234 come password temporanea da cambiare al primo accesso.</div>
+                      <div className="form-text">{LOGIN_PASSWORD_MESSAGE}{!isEditingOwnPresident && " Puoi assegnare 1234 come password temporanea da cambiare al primo accesso."}</div>
                       {isEditing && (
                         <div className="form-text">
                           Lascia vuoto per mantenere la password attuale.
@@ -1056,7 +1141,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
                         Elimina
                       </button>
                     )}
-                    {isEditing && (
+                    {(isEditing || useModalForm) && (
                       <button
                         className="btn btn-outline-secondary"
                         type="button"
@@ -1065,15 +1150,16 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
                         Annulla
                       </button>
                     )}
-                    <button className="btn btn-primary" type="submit">
-                      {isEditing ? "Salva modifiche" : "Inserisci"}
+                    <button className="btn btn-primary" type="submit" disabled={saving}>
+                      {saving ? "Salvataggio…" : isEditing ? "Salva modifiche" : "Inserisci"}
                     </button>
                   </div>
+                  </fieldset>
                 </form>
               </section>
             </div></>}
 
-            <div className={canCreateManagedRole ? "col-12 col-lg-7" : "col-12"}>
+            <div className={canCreateManagedRole && !useModalForm ? "col-12 col-lg-7" : "col-12"}>
               <section className="card">
                 <div className="card-header">
                   <h2 className="card-title">
@@ -1134,6 +1220,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
                         ) : (
                         <tr>
                           <th className="user-name-column">Nome utente</th>
+                          {managedRole === "SM" && <th>Email</th>}
                           {["CAS", "GVP", "SM"].includes(managedRole) && <th>Telefono</th>}
                           {!managedRole && <th>Ruolo</th>}
                           {!["CAS", "SM"].includes(managedRole) && <th className="text-nowrap">Associato a</th>}
@@ -1147,7 +1234,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
                       <tbody>
                         {displayRows.length === 0 ? (
                           <tr>
-                            <td className="text-center text-secondary py-4" colSpan={managedRole === "SM" ? 3 : manager?.role === "Admin" || managedRole ? 5 : 6}>
+                            <td className="text-center text-secondary py-4" colSpan={managedRole === "SM" ? 4 : manager?.role === "Admin" || managedRole ? 5 : 6}>
                               {manager?.role === "Admin" && presidentSearch.trim()
                                 ? "Nessun presidente corrisponde al nome utente o alla città cercati."
                                 : casFilter !== "all" || hospitalFilter !== "all" || departmentFilter !== "all"
@@ -1246,6 +1333,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
                                   )}
                                   {user.username}
                                 </td>
+                                {managedRole === "SM" && <td data-label="Email" className="text-break">{user.email || "-"}</td>}
                                 {!managedRole && <td data-label="Ruolo">
                                   <span className="badge text-bg-secondary">
                                     {roles.includes(user.role) ? roleLabel(user.role) : "Admin"}

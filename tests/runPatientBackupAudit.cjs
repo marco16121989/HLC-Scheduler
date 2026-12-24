@@ -28,3 +28,5 @@ require('./ministryServants.cjs');
 
 require('./doctorExcelImport.cjs');
 require('./doctorImportDraft.cjs');
+
+require('./casDoctorAssignments.cjs');

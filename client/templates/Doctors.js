@@ -20,6 +20,7 @@ const doctorTypeBadgeClasses = {
   "Non collabora": "text-bg-danger",
 };
 const professionalRoles = ["Medico", "Chirurgo", "Anestesista"];
+const doctorNameCollator = new Intl.Collator("it-IT", { sensitivity: "base", numeric: true });
 
 const getDoctorNotes = (doctor) => Array.isArray(doctor?.doctorNotes)
   ? doctor.doctorNotes.filter((note) => !String(note.id || "").startsWith("legacy-"))
@@ -90,6 +91,7 @@ export const Doctors = ({
   const [email, setEmail] = useState("");
   const [doctorType, setDoctorType] = useState(doctorTypes[0]);
   const [professionalRole, setProfessionalRole] = useState(professionalRoles[0]);
+  const [hlc37FollowUpActive, setHlc37FollowUpActive] = useState(false);
   const [notes, setNotes] = useState("");
   const [officeInstructions, setOfficeInstructions] = useState("");
   const [departmentIds, setDepartmentIds] = useState([]);
@@ -101,6 +103,7 @@ export const Doctors = ({
   const [error, setError] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
   const [nameFilter, setNameFilter] = useState("");
+  const [sort, setSort] = useState({ field: "lastName", direction: "asc" });
   const [professionalRoleFilter, setProfessionalRoleFilter] = useState("all");
   const [typeFilter, setTypeFilter] = useState("all");
   const [hospitalFilter, setHospitalFilter] = useState("all");
@@ -168,13 +171,18 @@ export const Doctors = ({
     );
     return matchesName && matchesProfessionalRole && matchesType && matchesHospital && matchesDepartment && matchesDepartmentSearch;
   });
-  const sortedDoctors = [...filteredDoctors].sort((first, second) =>
-    (first.lastName || "").localeCompare(second.lastName || ""),
-  );
+  const sortedDoctors = [...filteredDoctors].sort((first, second) => {
+    const compareName = field => doctorNameCollator.compare((first[field] || "").trim(), (second[field] || "").trim());
+    const comparison = sort.field === "hlc37FollowUpActive"
+      ? Number(first.hlc37FollowUpActive === true) - Number(second.hlc37FollowUpActive === true)
+      : compareName(sort.field);
+    return comparison * (sort.direction === "asc" ? 1 : -1) ||
+      compareName("lastName") || compareName("firstName") || doctorNameCollator.compare(first.id || "", second.id || "");
+  });
   const doctorPagination = usePagination(
     sortedDoctors,
     25,
-    `${normalizedNameFilter}:${professionalRoleFilter}:${typeFilter}:${hospitalFilter}:${departmentFilter}:${normalizedDepartmentSearch}`,
+    `${normalizedNameFilter}:${professionalRoleFilter}:${typeFilter}:${hospitalFilter}:${departmentFilter}:${normalizedDepartmentSearch}:${sort.field}:${sort.direction}`,
   );
   const hasActiveFilters = Boolean(normalizedNameFilter) ||
     professionalRoleFilter !== "all" || typeFilter !== "all" || hospitalFilter !== "all" || departmentFilter !== "all" || Boolean(normalizedDepartmentSearch);
@@ -191,6 +199,7 @@ export const Doctors = ({
     setEmail("");
     setDoctorType(doctorTypes[0]);
     setProfessionalRole(professionalRoles[0]);
+    setHlc37FollowUpActive(false);
     setNotes("");
     setOfficeInstructions("");
     setDepartmentIds([]);
@@ -265,6 +274,7 @@ export const Doctors = ({
       email: normalizedEmail,
       doctorType: doctorTypes.includes(doctorType) ? doctorType : doctorTypes[0],
       professionalRole: professionalRoles.includes(professionalRole) ? professionalRole : professionalRoles[0],
+      hlc37FollowUpActive,
       notes: normalizedNotes,
       officeInstructions: normalizedOfficeInstructions,
       presidentId,
@@ -291,6 +301,7 @@ export const Doctors = ({
 
   const handleEdit = (doctor) => {
     setEditingId(doctor.id);
+    setHlc37FollowUpActive(doctor.hlc37FollowUpActive === true);
     setHlc30Specializations(Array.isArray(doctor.hlc30Specializations) ? doctor.hlc30Specializations.filter(name=>SPECIALIZATION_COLUMNS.flat().includes(name)) : []);
     setCasIds(doctor.casIds || []);
     setFirstName(doctor.firstName);
@@ -605,6 +616,11 @@ export const Doctors = ({
                       </select>
                     </div>
 
+                    <div className="form-check form-switch mt-3">
+                      <input className="form-check-input" type="checkbox" id="doctor-hlc37-follow-up" checked={hlc37FollowUpActive} onChange={(event) => setHlc37FollowUpActive(event.target.checked)} />
+                      <label className="form-check-label" htmlFor="doctor-hlc37-follow-up">Follow up attivo (HLC-37)</label>
+                    </div>
+
                     <div className="mt-3">
                       <fieldset>
                         <legend className="form-label fs-6">CAS assegnato</legend>
@@ -821,12 +837,38 @@ export const Doctors = ({
                       />
                     </div>
                   </div>
+                  <div className="doctor-mobile-sort p-3 border-bottom">
+                    <label className="form-label" htmlFor="doctor-sort">Ordina per</label>
+                    <select className="form-select" id="doctor-sort" value={`${sort.field}:${sort.direction}`} onChange={(event) => {
+                      const [field, direction] = event.target.value.split(":");
+                      setSort({ field, direction });
+                    }}>
+                      <option value="lastName:asc">Cognome (A–Z)</option>
+                      <option value="lastName:desc">Cognome (Z–A)</option>
+                      <option value="firstName:asc">Nome (A–Z)</option>
+                      <option value="firstName:desc">Nome (Z–A)</option>
+                      <option value="hlc37FollowUpActive:desc">HLC-37: prima attivi</option>
+                      <option value="hlc37FollowUpActive:asc">HLC-37: prima non attivi</option>
+                    </select>
+                  </div>
                   <div className="table-responsive">
                     <table className="table table-hover align-middle mb-0 mobile-card-table doctor-list-table">
                       <thead>
                         <tr>
-                          <th>Cognome</th>
-                          <th>Nome</th>
+                          {[["hlc37FollowUpActive", "HLC-37"], ["lastName", "Cognome"], ["firstName", "Nome"]].map(([field, label]) => {
+                            const active = sort.field === field;
+                            const ascending = sort.direction === "asc";
+                            const nextDirection = active ? ascending ? "desc" : "asc" : field === "hlc37FollowUpActive" ? "desc" : "asc";
+                            return <th key={field} scope="col" className={field === "hlc37FollowUpActive" ? "text-center text-nowrap" : undefined} aria-sort={active ? ascending ? "ascending" : "descending" : "none"}>
+                              <button className="admin-column-sort" type="button" onClick={() => setSort({ field, direction: nextDirection })} aria-label={`Ordina per ${label}: ${nextDirection === "asc" ? "crescente" : "decrescente"}`}>
+                                <span>{label}</span>
+                                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                  <path d="M4 6 8 2 12 6" opacity={active && ascending ? 1 : 0.3} />
+                                  <path d="m4 10 4 4 4-4" opacity={active && !ascending ? 1 : 0.3} />
+                                </svg>
+                              </button>
+                            </th>;
+                          })}
                           <th>Professione</th>
                           <th>Tipologia</th>
                           <th>Contatti</th>
@@ -839,7 +881,7 @@ export const Doctors = ({
                       <tbody>
                         {filteredDoctors.length === 0 ? (
                           <tr>
-                            <td className="text-center text-secondary py-4" colSpan="9">
+                            <td className="text-center text-secondary py-4" colSpan="10">
                               {hasActiveFilters
                                 ? "Nessun medico corrisponde ai filtri selezionati."
                                 : "Nessun medico inserito."}
@@ -866,6 +908,11 @@ export const Doctors = ({
                                   }
                                 }}
                               >
+                                <td className="text-center" data-label="HLC-37">
+                                  <span className={`fw-bold fs-5 ${doctor.hlc37FollowUpActive === true ? "text-success" : "text-danger"}`} role="img" aria-label={doctor.hlc37FollowUpActive === true ? "Follow up HLC-37 attivo" : "Follow up HLC-37 non attivo"} title={doctor.hlc37FollowUpActive === true ? "Follow up HLC-37 attivo" : "Follow up HLC-37 non attivo"}>
+                                    {doctor.hlc37FollowUpActive === true ? "✓" : "✕"}
+                                  </span>
+                                </td>
                                 <td className="fw-medium" data-label="Cognome">{doctor.lastName}</td>
                                 <td data-label="Nome">{doctor.firstName}</td>
                                 <td data-label="Professione">

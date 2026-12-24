@@ -56,7 +56,9 @@ for (const role of ["CAS", "GVP", "SM"]) test(`${role} profile fields are displa
   const expected = { firstName: "Maria", lastName: "Bianchi", email: "maria@example.it", phone: "009876" };
   const row = memberRow();
   assert.ok(JSON.stringify(row).includes("012345"));
-  assert.ok(!render().some((node) => node.type === "th" && ["Nome", "Cognome", "Email"].includes(node.props.children)));
+  assert.ok(!render().some((node) => node.type === "th" && ["Nome", "Cognome"].includes(node.props.children)));
+  assert.equal(render().some((node) => node.type === "th" && node.props.children === "Email"), role === "SM");
+  if (role === "SM") assert.equal(render().find((node) => node.type === "td" && node.props["data-label"] === "Email").props.children, "anna@example.it");
   edit();
   for (const [name, value] of Object.entries(expected)) {
     const input = render().find((node) => node.props?.id === `user-${name}`);
@@ -71,6 +73,7 @@ for (const role of ["CAS", "GVP", "SM"]) test(`${role} profile fields are displa
   failNextSave = false;
   await render().find((node) => node.type === "form").props.onSubmit({ preventDefault() {} });
   for (const [name, value] of Object.entries(expected)) assert.equal(users[1][name], value);
+  if (role === "SM") assert.equal(render().find((node) => node.type === "td" && node.props["data-label"] === "Email").props.children, expected.email);
   edit();
   for (const [name, value] of Object.entries(expected)) assert.equal(render().find((node) => node.props?.id === `user-${name}`).props.value, value);
 });

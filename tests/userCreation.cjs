@@ -109,3 +109,5 @@ test('delegated servant management cannot promote a CAS to secretary or alter pr
   assert.equal(view.writes[0][1].$set.isSecretary,false);
   assert.equal(view.writes[0][1].$set.canInsertCas,false);
 });
+
+test('user creation returns the real account ID for an explicitly confirmed follow-up action',async()=>{const view=fixture(null);const result=await view.run('New CAS','1234',{role:'CAS'});assert.deepEqual(result.createdUsers,[{temporaryId:'client-id',id:'new-account'}]);});
