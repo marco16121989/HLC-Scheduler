@@ -1,6 +1,56 @@
 {
-  "lastProcessedCommit": "22d67a220f595144a5a396e9c82a8859edd43ffb",
+  "lastProcessedCommit": "417624d62e17332c48865b616888fe5a2555bb7b",
   "updates": [
+    {
+      "version": "1.0.40",
+      "releaseNumber": 40,
+      "sourceCommit": "417624d62e17332c48865b616888fe5a2555bb7b",
+      "date": "2026-12-24",
+      "summary": "Aggiornamenti alle funzionalità del gestionale",
+      "changes": [
+        "Aggiornata la gestione degli eventi e delle assenze.",
+        "Aggiornata la gestione degli utenti e dei permessi.",
+        "Aggiornato il rapporto annuale CAS.",
+        "Aggiornata l’interfaccia del gestionale.",
+        "Aggiornate le sezioni ospedali, reparti e medici.",
+        "Aggiornata la gestione dei pazienti.",
+        "Aggiornati i report e le statistiche.",
+        "Aggiornata la documentazione.",
+        "Aggiornata la gestione delle notifiche e delle comunicazioni.",
+        "Aggiornate le funzionalità del gestionale.",
+        "Aggiornati i controlli automatici del software."
+      ]
+    },
+    {
+      "version": "1.0.39",
+      "releaseNumber": 39,
+      "sourceCommit": "0a6218b65110024c972c24a6ccc18519c2ca0b22",
+      "date": "2026-12-24",
+      "summary": "Aggiornamenti alle funzionalità del gestionale",
+      "changes": [
+        "Aggiornata la gestione degli utenti e dei permessi.",
+        "Aggiornato il rapporto annuale CAS.",
+        "Aggiornata l’interfaccia del gestionale.",
+        "Aggiornate le sezioni ospedali, reparti e medici.",
+        "Aggiornata la gestione degli eventi e delle assenze.",
+        "Aggiornata la gestione dei pazienti.",
+        "Aggiornati i report e le statistiche.",
+        "Aggiornata la documentazione.",
+        "Aggiornata la gestione delle notifiche e delle comunicazioni.",
+        "Aggiornate le funzionalità del gestionale.",
+        "Aggiornati i controlli automatici del software."
+      ]
+    },
+    {
+      "version": "1.0.38",
+      "releaseNumber": 38,
+      "sourceCommit": "df191438bffccdc58635686597356acf578b4691",
+      "date": "2026-12-24",
+      "summary": "Aggiornata la gestione degli eventi e delle assenze.",
+      "changes": [
+        "Aggiornata la gestione degli eventi e delle assenze."
+      ]
+    },
     {
       "version": "1.0.37",
       "releaseNumber": 37,
