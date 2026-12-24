@@ -40,10 +40,10 @@ async function setup(t) {
   const context=vm.createContext({Meteor,fs:fsSync,path,crypto,EJSON:{stringify:JSON.stringify},getPagePermission,DEFAULT_GVP_PATIENT_SHARED_FIELDS,prepareClosedPatient,pickGvpPatientFields,
     process:{env:{HLC_PATIENT_BACKUP_DIR:root}},console,createPatientBackupStore:(...args)=>{const s=createPatientBackupStore(...args);stores.push(s);return s;}});
   vm.runInContext(source+'\nglobalThis.registerPatientBackups=registerPatientBackups;globalThis.patientDeviceMethods=patientDeviceMethods;',context);
-  context.registerPatientBackups({PatientsCollection:patients,NotificationsCollection:notifications,getActorPresidentId:async u=>u.profile.role==='Presidente'?u._id:u.profile.presidentId,isImpersonating:id=>id==='support'});
+  context.registerPatientBackups({PatientsCollection:patients,NotificationsCollection:notifications,getActorPresidentId:async u=>u.profile.presidentId || (u.profile.role==='Presidente'?u._id:''),isImpersonating:id=>id==='support'});
   const call=(user,name,...args)=>methods['hlc.patientBackup'+name].apply({userId:user,connection:{id:'normal'}},args);
   const key=await keyFromCode(createCode()),box=await encrypt(key,{value:'Cifrato'},'test');
-  return {methods,call,box,patients,notifications,context,store:()=>stores[0]};
+  return {methods,call,box,patients,notifications,accounts,context,store:()=>stores[0]};
 }
 test('server denies admin, disabled users, impersonation and cross-CAS access',async t=>{
   const f=await setup(t);
@@ -244,4 +244,19 @@ test('concurrent password updates cannot overwrite a newer password version',asy
   const results=await Promise.allSettled([f.call('pres1','SetPassword',0,first),f.call('pres1','SetPassword',0,second)]);
   assert.equal(results.filter(r=>r.status==='fulfilled').length,1);assert.equal(results.find(r=>r.status==='rejected').reason.error,'backup-password-conflict');
   assert.equal((await f.store().read('pres1')).passwordAccess.version,1);
+});
+
+
+test('President handover reopens the exact existing archive under the new account and preserves sharing after the original account is disabled',async t=>{
+ const f=await setup(t);await f.call('pres1','Initialize',f.box,f.box);
+ await f.call('pres1','Commit',{records:[{id:'p1',expectedVersion:0,box:f.box,views:{}}]});
+ const access=await createPasswordAccess(createCode(),'Password di prova 27!','pres1');await f.call('pres1','SetPassword',0,access);
+ const before=JSON.stringify(await f.store().read('pres1'));
+ const old=f.accounts.records.find(user=>user._id==='pres1'),current=f.accounts.records.find(user=>user._id==='cas1');
+ old.profile={...old.profile,role:'CAS',presidentId:'pres1',disabled:true};
+ current.profile={...current.profile,role:'Presidente',presidentId:'pres1',gvpPatientSharedFields:['firstName']};
+ const status=await f.call('cas1','Status');assert.equal(status.casId,'pres1');assert.equal(status.initialized,true);assert.equal(status.role,'Presidente');assert.equal(status.passwordAccess.version,1);
+ assert.deepEqual(Array.from((await f.call('gvp1','Status')).sharedFields),['firstName']);
+ await f.call('cas1','Load');assert.equal(JSON.stringify(await f.store().read('pres1')),before);
+ await assert.rejects(f.call('pres1','Status'),{error:'not-authorized'});
 });

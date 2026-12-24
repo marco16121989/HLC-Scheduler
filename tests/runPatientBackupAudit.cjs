@@ -7,6 +7,9 @@ require('./patientNotes.cjs');
 require('./softwareAccess.cjs');
 require('./casProfileFields.cjs');
 require('./doctorAssignments.cjs');
+require('./presidentHandover.cjs');
+require('./presidentHandoverStandalone.cjs');
+require('./presidentHandoverDialog.cjs');
 (async()=>{
   for(const name of ['patientPrivacy','patientFollowUp','activityReports','patientPhoneContacts','gvpPatientPhones','patientTransferRecovery',
     'patientStatusConfirmation','patientAssignmentUsers','gvpPatientCalendar','userProfilePermissions','calendarPatientDates','annualReport'])

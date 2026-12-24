@@ -23,7 +23,7 @@ export const AnnualReport = ({ presentations, doctors, hospitals, users, current
   const [error, setError] = useState("");
   const [editingReportId, setEditingReportId] = useState(null);
   const [sentAt, setSentAt] = useState(null);
-  const organizationUsers = users.filter((user) => (user.role === "Presidente" ? user.id : user.presidentId || user.associationId) === presidentId && !user.disabled);
+  const organizationUsers = users.filter((user) => (user.role === "Presidente" ? (user.presidentId || user.id) : user.presidentId || user.associationId) === presidentId && !user.disabled);
   const president = organizationUsers.find((user) => user.role === "Presidente");
   const availableYears = useMemo(() => Array.from(new Set([currentYear, ...presentations.filter((item) => item.presidentId === presidentId && item.presentationDate).map((item) => Number(String(item.presentationDate).slice(0, 4))).filter(Number.isInteger)])).sort((a, b) => b - a), [presentations, presidentId, currentYear]);
 

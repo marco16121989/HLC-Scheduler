@@ -11,8 +11,9 @@ export const sortAdminCasRows = (rows, order = "name-asc", countField = "count")
 export const buildAdminCasCounts = (presidents, groups) => {
   const counts = new Map(groups.map((group) => [group._id, group.count]));
   const rows = presidents.map((president) => {
-    const count = counts.get(president._id) || 0;
-    counts.delete(president._id);
+    const organizationId = president.profile?.presidentId || president._id;
+    const count = counts.get(organizationId) || 0;
+    counts.delete(organizationId);
     return { id: president._id, name: president.profile?.casMembership || "CAS non specificato", count };
   }).sort((first, second) => first.name.localeCompare(second.name, "it-IT"));
   const unassigned = [...counts.values()].reduce((sum, count) => sum + count, 0);
@@ -26,14 +27,14 @@ export const groupUserCountsByCas = (users) => {
   for (const user of users) {
     const profile = user.profile || {};
     let presidentId = null;
-    if (profile.role === "Presidente") presidentId = user._id;
+    if (profile.role === "Presidente") presidentId = profile.presidentId || user._id;
     else if (profile.role !== "Admin") {
       presidentId = profile.presidentId || (profile.role === "CAS" ? profile.associationId : null);
       if (!presidentId) {
         const linkedIds = [...(Array.isArray(profile.casIds) ? profile.casIds : []), profile.casId, profile.associationId].filter(Boolean);
         for (const id of linkedIds) {
           const linked = byId.get(id);
-          if (linked?.profile?.role === "Presidente") presidentId = id;
+          if (linked?.profile?.role === "Presidente") presidentId = linked.profile.presidentId || id;
           else if (linked?.profile?.role === "CAS") presidentId = linked.profile.presidentId || linked.profile.associationId;
           if (presidentId) break;
         }

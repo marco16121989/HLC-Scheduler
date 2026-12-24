@@ -7,6 +7,7 @@ const React = require('react');
 const root = path.join(__dirname, '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 const { createCasDoctorAssignmentMethod } = new Function(read('server/cas-doctor-assignments.js').replace(/^export /gm, '') + ';return {createCasDoctorAssignmentMethod};')();
+const { createCasPresidentDetailsMethod } = new Function(read('server/cas-president-details.js').replace(/^export /gm, '') + ';return {createCasPresidentDetailsMethod};')();
 const { getPagePermission } = new Function(read('imports/constants/pagePermissions.js').replace(/^export /gm, '') + ';return {getPagePermission};')();
 const { createMinistryServantPolicy } = new Function(read('server/ministry-servants.js').replace(/^export /gm, '') + ';return {createMinistryServantPolicy};')();
 const selected = [{ hospitalId: 'h1', departmentIds: ['d1'] }];
@@ -111,11 +112,11 @@ test('delegated CAS/SM with CAS editing permission can explicitly link doctors w
   }
 });
 test('SM RPC guard grants the new operation only with CAS editing permission', async () => {
-  for (const edit of [false, true]) {
+  for (const edit of [false, true]) for (const name of ['hlc.assignDoctorsFromCasDepartments', 'hlc.updateCasPresidentDetails']) {
     const f = serverFixture({ actor: { _id: 's', profile: { role: 'SM', presidentId: 'p', pagePermissions: { cas: { view: true, edit } } } } });
     let called = false;
     const policy = createMinistryServantPolicy({ Meteor: f.Meteor, getPagePermission, collections: {} });
-    const method = policy.guardMethods({ 'hlc.assignDoctorsFromCasDepartments': () => { called = true; } })['hlc.assignDoctorsFromCasDepartments'];
+    const method = policy.guardMethods({ [name]: () => { called = true; } })[name];
     if (edit) await method.call({ userId: 's' }, 'c');
     else await assert.rejects(method.call({ userId: 's' }, 'c'), error => error.error === 'not-authorized');
     assert.equal(called, edit);
@@ -142,10 +143,11 @@ function uiFixture({ choice = true, role = 'CAS', assignments = selected, creati
       if (name === './ConfirmDialog.js') return { confirmAction: async (message, options) => { events.push('confirm'); confirmations.push({ message, options }); return typeof choice === 'function' ? choice() : choice; } };
       if (name === 'meteor/meteor') return { Meteor: { callAsync: async (method, ...args) => {
         events.push([method, ...args]); if (linkFails && method === 'hlc.assignDoctorsFromCasDepartments') throw new Error('Riprova');
-        if (method === 'hlc.updateMyProfile') {
+        if (method === 'hlc.updateMyProfile' || method === 'hlc.updateCasPresidentDetails') {
           if (saveFails) throw new Error('Salvataggio fallito');
-          const { password, ...profile } = args[0];
-          users = users.map(user => user.id === 'p' ? { ...user, ...profile } : user);
+          const targetId = method === 'hlc.updateMyProfile' ? manager?.id || 'p' : args[0];
+          const { password, ...profile } = args[method === 'hlc.updateMyProfile' ? 0 : 1];
+          users = users.map(user => user.id === targetId ? { ...user, ...profile } : user);
         }
       } } };
       if (name.startsWith('/') || name.startsWith('.')) {
@@ -203,7 +205,10 @@ test('No saves CAS profile and departments without linking doctors', async () =>
 });
 test('empty CAS departments, GVP and SM profiles never trigger the association prompt', async () => {
   for (const options of [{ assignments: [] }, { role: 'GVP' }, { role: 'SM' }]) {
-    const f = uiFixture(options); f.edit(); await f.submit();
+    const f = uiFixture(options); f.edit();
+    assert.equal(f.field('user-username').props.readOnly, true);
+    assert.equal(f.field('user-username').props.onChange, undefined);
+    await f.submit();
     assert.equal(f.confirmations.length, 0); assert.ok(f.events.includes('save'));
     assert.ok(!f.events.some(event => Array.isArray(event) && event[0] === 'hlc.assignDoctorsFromCasDepartments'));
   }
@@ -250,18 +255,19 @@ test('President edits their own CAS row through the profile API, retaining role,
   f.edit('p');
   assert.ok(f.render().some(node => node.props?.id === 'users-form-title' && node.props.children === 'Modifica Presidente'));
   assert.ok(!f.render().some(node => node.type === 'button' && node.props.children === 'Elimina'));
-  assert.equal(f.field('user-username').props.readOnly, true);
+  assert.equal(f.field('user-username').props.readOnly, false);
   assert.equal(f.field('user-is-secretary'), undefined);
-  f.change('firstName', 'Marco'); f.change('phone', '000123');
+  f.change('username', 'Presidente Rinominato'); f.change('firstName', 'Marco'); f.change('phone', '000123');
   await f.submit();
   assert.equal(f.events[0], 'confirm'); assert.equal(f.events.length, 2);
   const [method, payload] = f.events[1];
   assert.equal(method, 'hlc.updateMyProfile');
-  assert.equal(payload.username, 'Presidente'); assert.equal(payload.firstName, 'Marco');
+  assert.equal(payload.username, 'Presidente Rinominato'); assert.equal(payload.firstName, 'Marco');
   assert.equal(payload.emailNotifications, true); assert.equal(payload.phone, '000123');
   assert.deepEqual(payload.hospitalAssignments, selected);
   assert.equal(Object.hasOwn(payload, 'role'), false);
   assert.equal(f.users[0].role, 'Presidente'); assert.equal(f.users[0].casMembership, 'CAS di prova');
+  assert.equal(f.users[0].username, 'Presidente Rinominato');
   assert.deepEqual(f.users[1], memberBefore);
   f.edit('p'); assert.equal(f.field('user-firstName').props.value, 'Marco');
   assert.equal(f.field('user-phone').props.value, '000123');
@@ -277,29 +283,104 @@ test('President association uses their actual account ID after saving; profile f
   assert.ok(!f.events.includes('save'));
 });
 
-test('President cannot reuse the temporary password and delegated CAS/SM cannot edit the President row', async () => {
+test('President cannot reuse the temporary password in their own profile', async () => {
   const f = uiFixture(); f.edit('p'); f.change('password', '1234'); await f.submit();
   assert.equal(f.events.length, 0);
   assert.ok(f.render().some(node => node.props?.role === 'alert'));
-  for (const role of ['CAS', 'SM']) {
-    const delegate = uiFixture({ manager: { id: 'delegate', role, presidentId: 'p', pagePermissions: { cas: { view: true, edit: true } } } });
-    const row = delegate.render().find(node => node.type === 'tr' && node.key === 'p');
-    assert.equal(row.props.onClick, undefined);
-    assert.ok(!JSON.stringify(row).includes('Modifica'));
-  }
 });
 
-test('confirmed President assignment adds only their own ID, rejects delegated edits of a President and preserves other CAS', async () => {
+test('confirmed President assignment is available to authorized CAS/SM in the same organization and retains all other links', async () => {
   const f = serverFixture({ actor: { _id: 'p', profile: { role: 'Presidente', hospitalAssignments: selected } } });
   await f.run('p'); await f.run('p');
   assert.deepEqual(f.doctors[0].casIds, ['existing', 'p']);
   assert.deepEqual(f.doctors[3].casIds, ['existing']);
   for (const role of ['CAS', 'SM', 'Presidente']) {
-    const denied = serverFixture({ actor: { _id: 'delegate', profile: { role, presidentId: 'p', pagePermissions: { cas: { view: true, edit: true } } } }, member: { role: 'Presidente' } });
-    denied.target._id = 'p';
-    await assert.rejects(denied.run('p'), error => error.error === 'not-authorized');
-    assert.equal(denied.writes.length, 0);
+    const delegated = serverFixture({ actor: { _id: 'delegate', profile: { role, presidentId: 'p', pagePermissions: { cas: { view: true, edit: true } } } }, member: { role: 'Presidente' } });
+    delegated.target._id = 'p';
+    if (role === 'Presidente') {
+      await assert.rejects(delegated.run('p'), error => error.error === 'not-authorized');
+      assert.equal(delegated.writes.length, 0);
+    } else {
+      await delegated.run('p'); assert.deepEqual(delegated.doctors[0].casIds, ['existing', 'p']);
+    }
   }
+});
+
+test('CAS editor displays Modify on the President and on the current CAS, saves the intended profile and never offers their deletion', async () => {
+  const manager = { id: 'c', role: 'CAS', presidentId: 'p', pagePermissions: { cas: { view: true, edit: true } } };
+  const f = uiFixture({ manager, choice: false, president: { hospitalAssignments: selected, email: 'presidente@example.invalid' } });
+  for (const id of ['p', 'c']) {
+    const row = f.render().find(node => node.type === 'tr' && node.key === id);
+    assert.equal(typeof row.props.onClick, 'function'); assert.ok(JSON.stringify(row).includes('Modifica'));
+  }
+  f.edit('p');
+  assert.ok(f.render().some(node => node.props?.id === 'users-form-title' && node.props.children === 'Modifica Presidente'));
+  assert.equal(f.field('user-username').props.readOnly, true);
+  assert.equal(f.field('user-password'), undefined);
+  assert.ok(!f.render().some(node => node.type === 'button' && node.props.children === 'Elimina'));
+  f.change('firstName', 'Presidente aggiornato'); f.change('phone', '00123'); await f.submit();
+  assert.equal(f.events.at(-1)[0], 'hlc.updateCasPresidentDetails'); assert.equal(f.events.at(-1)[1], 'p');
+  assert.equal(f.users[0].firstName, 'Presidente aggiornato'); assert.equal(f.users[0].role, 'Presidente');
+  f.edit('c');
+  assert.equal(f.field('user-username').props.readOnly, true);
+  assert.ok(!f.render().some(node => node.type === 'button' && node.props.children === 'Elimina'));
+  f.change('firstName', 'Il mio nome'); await f.submit();
+  assert.equal(f.events.at(-1)[0], 'hlc.updateMyProfile');
+  assert.equal(f.users[1].firstName, 'Il mio nome'); assert.equal(f.users[1].role, 'CAS');
+  assert.ok(!f.events.includes('save'));
+});
+
+test('President edits require CAS write permission and stay unavailable to read-only delegates and other organizations', async () => {
+  for (const role of ['CAS', 'SM']) {
+    for (const edit of [true, false]) {
+      const f = uiFixture({ manager: { id: 'delegate', role, presidentId: 'p', pagePermissions: { cas: { view: true, edit } } }, choice: false });
+      const row = f.render().find(node => node.type === 'tr' && node.key === 'p');
+      assert.equal(typeof row.props.onClick === 'function', edit);
+      if (edit) { f.edit('p'); await f.submit(); assert.equal(f.events.at(-1)[0], 'hlc.updateCasPresidentDetails'); }
+    }
+  }
+  const f = serverFixture({ actor: { _id: 'c', profile: { role: 'CAS', presidentId: 'p', hospitalAssignments: selected, pagePermissions: { cas: { view: true, edit: true } } } } });
+  await f.run('c'); assert.deepEqual(f.doctors[0].casIds, ['existing', 'c']);
+});
+
+function presidentDetailsFixture({ role = 'CAS', edit = true, organization = 'p', disabled = false, targetRole = 'Presidente', emailNotifications = false } = {}) {
+  const actor = { _id: 'manager', profile: { role, presidentId: organization, disabled, pagePermissions: { cas: { view: true, edit } } } };
+  const president = { _id: 'p', username: 'Presidente', profile: { role: targetRole, emailNotifications, casMembership: 'CAS di prova', pagePermissions: { patients: { view: true, edit: false } } }, services: { password: 'invariata' } };
+  const writes = [];
+  const Meteor = { Error: class extends Error { constructor(code, message) { super(message); this.error = code; } }, users: {
+    findOneAsync: async id => id === 'manager' ? actor : id === 'p' ? president : null,
+    updateAsync: async (selector, modifier) => { writes.push([selector, modifier]); for (const [field, value] of Object.entries(modifier.$set)) president.profile[field.slice(8)] = value; return 1; },
+  } };
+  const method = createCasPresidentDetailsMethod({ Meteor, check() {}, requireUser() {}, getPagePermission, getActorPresidentId: async user => user.profile.role === 'Presidente' ? user._id : user.profile.presidentId,
+    emailPattern: /^[^\s@]+@[^\s@]+\.[^\s@]+$/, HospitalsCollection: { find: query => ({ fetchAsync: async () => hospitals.filter(hospital => matches(hospital, query)) }) },
+  });
+  return { president, writes, run: (changes = {}, id = 'p') => method.call({ userId: 'manager' }, id, { firstName: ' Marco ', lastName: ' Rossi ', email: ' MARCO@example.invalid ', phone: ' 00123 ', hospitalAssignments: selected, ...changes }) };
+}
+
+test('delegated President save updates only personal data and verified hospital departments, preserving credentials and protected flags', async () => {
+  for (const role of ['CAS', 'SM']) {
+    const f = presidentDetailsFixture({ role });
+    await f.run({ username: 'Ignorato', password: 'Ignorata', role: 'CAS', pagePermissions: {} });
+    assert.equal(f.writes.length, 1);
+    assert.deepEqual(f.writes[0][0], { _id: 'p', 'profile.role': 'Presidente', presidentHandover: { $exists: false } });
+    assert.equal(f.president.profile.firstName, 'Marco'); assert.equal(f.president.profile.email, 'marco@example.invalid');
+    assert.deepEqual(f.president.profile.hospitalAssignments, selected);
+    assert.equal(f.president.profile.role, 'Presidente'); assert.equal(f.president.username, 'Presidente');
+    assert.deepEqual(f.president.services, { password: 'invariata' });
+    assert.deepEqual(f.president.profile.pagePermissions, { patients: { view: true, edit: false } });
+    assert.equal(f.president.profile.casMembership, 'CAS di prova');
+  }
+});
+
+test('delegated President save rejects foreign organizations, absent permission, disabled users and invalid input before writing', async () => {
+  for (const options of [{ role: 'GVP' }, { role: 'Admin' }, { edit: false }, { disabled: true }, { organization: 'foreign' }, { targetRole: 'CAS' }]) {
+    const f = presidentDetailsFixture(options); await assert.rejects(f.run(), error => error.error === 'not-authorized'); assert.equal(f.writes.length, 0);
+  }
+  for (const changes of [{ email: 'invalid' }, { hospitalAssignments: [{ hospitalId: 'h3', departmentIds: ['d4'] }] }]) {
+    const f = presidentDetailsFixture(); await assert.rejects(f.run(changes)); assert.equal(f.writes.length, 0);
+  }
+  const notifications = presidentDetailsFixture({ emailNotifications: true });
+  await assert.rejects(notifications.run({ email: '' }), error => error.error === 'email-required'); assert.equal(notifications.writes.length, 0);
 });
 
 test('real President profile save changes only personal fields and hospital assignments, retaining protected fields', async () => {
@@ -336,7 +417,18 @@ test('real team deletion keeps all President accounts even for Admin and rejects
   };
   const method = new Function(...Object.keys(env), `return ({${source.slice(start, end)}})['hlc.syncUsers'];`)(...Object.values(env));
   await method.call({ userId: 'admin' }, []);
-  assert.deepEqual(removed, ['c']);
+  assert.deepEqual(removed, [{ _id: 'c', 'profile.role': 'CAS', presidentHandover: { $exists: false } }]);
   await assert.rejects(method.call({ userId: 'admin' }, [{ id: 'p', username: 'Presidente', role: 'CAS' }]), error => error.error === 'protected-president');
-  assert.deepEqual(removed, ['c']);
+  assert.deepEqual(removed, [{ _id: 'c', 'profile.role': 'CAS', presidentHandover: { $exists: false } }]);
+});
+
+
+test('promoted President manages the same CAS, sees their own President row and can save an existing CAS',async()=>{
+ const f=uiFixture({choice:false,president:{id:'new-president',presidentId:'p'}});
+ assert.ok(f.render().some(node=>node.type==='tr'&&node.key==='new-president'));
+ assert.ok(f.render().some(node=>node.type==='button'&&node.props.children==='Cambia presidente'));
+ f.edit('c');f.change('firstName','Membro aggiornato');await f.submit();
+ assert.equal(f.users[1].firstName,'Membro aggiornato');assert.equal(f.users[1].presidentId,'p');
+ const delegate=uiFixture({manager:{id:'c',role:'CAS',presidentId:'p',pagePermissions:{cas:{view:true,edit:true}}}});
+ assert.ok(!delegate.render().some(node=>node.type==='button'&&node.props.children==='Cambia presidente'));
 });

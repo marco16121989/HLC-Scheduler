@@ -24,7 +24,7 @@ export const AdminTools = ({ users = [], loginMessages = [], loading = false }) 
 
   const organizationUsers = users.filter((item) => {
     if (!presidentId || item.disabled || item.role === "Admin") return false;
-    if (item.role === "Presidente") return item.id === presidentId;
+    if (item.role === "Presidente") return (item.presidentId || item.id) === presidentId;
     if (item.presidentId === presidentId || item.associationId === presidentId) return true;
     const casIds = [...new Set([...(item.casIds || []), item.casId, item.associationId].filter(Boolean))];
     return casIds.some((casId) => {
@@ -42,7 +42,8 @@ export const AdminTools = ({ users = [], loginMessages = [], loading = false }) 
     .slice(0, 12);
 
   const findPresidentId = (account) => {
-    if (account.role === "Presidente") return account.id;
+    if (account.role === "Presidente") return account.presidentId || account.id;
+    if (account.presidentId) return account.presidentId;
     const directId = account.presidentId || account.associationId;
     if (userById.get(directId)?.role === "Presidente") return directId;
     const casIds = [...new Set([...(account.casIds || []), account.casId, account.associationId].filter(Boolean))];
@@ -123,7 +124,7 @@ export const AdminTools = ({ users = [], loginMessages = [], loading = false }) 
             <div className="admin-assistance-divider"><span>oppure scegli il CAS</span></div>
             <div className="d-grid gap-2">{presidentsByRegion.map(({ region, users: regionPresidents }) => <details className="border rounded p-3" key={region}>
               <summary className="fw-semibold">{region} <span className="badge text-bg-secondary ms-2">{regionPresidents.length}</span></summary>
-              <div className="d-grid gap-2 mt-3">{regionPresidents.map((president) => <button className="btn btn-outline-primary text-start p-3" type="button" key={president.id} onClick={() => { setPresidentId(president.id); setRole("Presidente"); setUserId(president.id); }}><strong className="d-block">{president.casMembership || "CAS non specificato"}</strong><small className="text-secondary">Presidente: {president.username}</small></button>)}</div>
+              <div className="d-grid gap-2 mt-3">{regionPresidents.map((president) => <button className="btn btn-outline-primary text-start p-3" type="button" key={president.id} onClick={() => { setPresidentId(president.presidentId || president.id); setRole("Presidente"); setUserId(president.id); }}><strong className="d-block">{president.casMembership || "CAS non specificato"}</strong><small className="text-secondary">Presidente: {president.username}</small></button>)}</div>
             </details>)}</div>
           </> : <>
             <div className="nav nav-tabs mb-3" role="tablist" aria-label="Ruolo utente da assistere">{["Presidente", "CAS", "GVP", "SM"].map((itemRole) => <button className={`nav-link ${role === itemRole ? "active" : ""}`} type="button" role="tab" key={itemRole} aria-selected={role === itemRole} onClick={() => { setRole(itemRole); setUserId(organizationUsers.find((item) => item.role === itemRole)?.id || ""); }}>{itemRole === "SM" ? "Servitore di ministero" : itemRole}</button>)}</div>

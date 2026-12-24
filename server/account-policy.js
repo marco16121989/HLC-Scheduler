@@ -1,12 +1,17 @@
 import { getLoginPasswordError } from '../imports/api/loginPassword.js';
 
 // La password iniziale va cambiata prima di accedere ai dati applicativi.
-export function createAccountPolicy({ Meteor, Accounts }) {
+export function createAccountPolicy({ Meteor, Accounts, recoverPresidentHandover = async () => {} }) {
   const denied = () => new Meteor.Error('password-change-required', 'Prima di continuare devi cambiare la password iniziale.');
 
   async function assertAllowed(userId) {
     if (!userId) return;
-    const user = await Meteor.users.findOneAsync(userId, { fields: { profile: 1 } });
+    let user = await Meteor.users.findOneAsync(userId, { fields: { profile: 1, presidentHandover: 1 } });
+    if (user?.presidentHandover) {
+      await recoverPresidentHandover(userId);
+      user = await Meteor.users.findOneAsync(userId, { fields: { profile: 1, presidentHandover: 1 } });
+      if (user?.presidentHandover) throw new Meteor.Error('president-change-pending', 'Il passaggio di presidenza è in corso. Attendi qualche secondo e accedi nuovamente.');
+    }
     if (user?.profile?.mustChangePassword) throw denied();
   }
 
@@ -23,8 +28,8 @@ export function createAccountPolicy({ Meteor, Accounts }) {
       if (this.userId) {
         let observer, stopped = false;
         this.onStop(() => { stopped = true; void observer?.stop(); });
-        const check = fields => { if (fields.profile?.mustChangePassword) this.stop(); };
-        observer = await Meteor.users.find({ _id: this.userId }, { fields: { profile: 1 } }).observeChangesAsync({
+        const check = fields => { if (fields.profile?.mustChangePassword || fields.presidentHandover) this.stop(); };
+        observer = await Meteor.users.find({ _id: this.userId }, { fields: { profile: 1, presidentHandover: 1 } }).observeChangesAsync({
           added: (_id, fields) => check(fields), changed: (_id, fields) => check(fields),
         });
         if (stopped) { await observer.stop(); return; }
@@ -36,6 +41,7 @@ export function createAccountPolicy({ Meteor, Accounts }) {
   function register() {
     Accounts.validateLoginAttempt(async attempt => {
       if (!attempt.allowed || !attempt.user || attempt.user.profile?.disabled) return attempt.allowed;
+      await assertAllowedForHandover(attempt.user._id);
       for (let retry = 0; retry < 3; retry++) {
         const user = await Meteor.users.findOneAsync(attempt.user._id, { fields: { 'services.password': 1, profile: 1 } });
         const hashType = user?.services?.password?.argon2 ? 'argon2' : 'bcrypt';
@@ -56,6 +62,7 @@ export function createAccountPolicy({ Meteor, Accounts }) {
 
     Meteor.methods({
       async 'hlc.changeInitialPassword'(input) {
+        if (this.userId) await assertAllowedForHandover(this.userId);
         const user = this.userId && await Meteor.users.findOneAsync(this.userId);
         if (!user || user.profile?.disabled) throw new Meteor.Error('not-authorized', 'Accedi per continuare.');
         if (!user.profile?.mustChangePassword) throw new Meteor.Error('password-change-unavailable', 'La password iniziale è già stata cambiata.');
@@ -70,6 +77,13 @@ export function createAccountPolicy({ Meteor, Accounts }) {
         return true;
       },
     });
+  }
+
+  async function assertAllowedForHandover(userId) {
+    const user = await Meteor.users.findOneAsync(userId, { fields: { presidentHandover: 1 } });
+    if (!user?.presidentHandover) return;
+    await recoverPresidentHandover(userId);
+    if ((await Meteor.users.findOneAsync(userId, { fields: { presidentHandover: 1 } }))?.presidentHandover) throw new Meteor.Error('president-change-pending', 'Il passaggio di presidenza è in corso. Attendi qualche secondo e accedi nuovamente.');
   }
 
   return { register, assertAllowed, guardMethods, guardPublication };

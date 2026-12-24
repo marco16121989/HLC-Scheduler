@@ -52,7 +52,7 @@ export const Hospitals = ({ hospitals, setHospitals, departmentTemplates = [], d
     (department) => department.presidentId === presidentId,
   );
   const visibleAssignees = users.filter((user) => !user.disabled && (
-    (user.role === "Presidente" && user.id === presidentId) ||
+    (user.role === "Presidente" && (user.presidentId || user.id) === presidentId) ||
     (user.role === "CAS" && (user.presidentId === presidentId || user.associationId === presidentId))
   ));
   const getDepartmentAssignees = (hospitalId, departmentId) => visibleAssignees.filter((user) =>

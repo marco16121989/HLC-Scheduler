@@ -39,7 +39,7 @@ export const getFollowUpPatientSelector = (user) => {
   const profile = user?.profile || user;
   const userId = user?._id || user?.id;
   const role = profile?.role;
-  const presidentId = role === "Presidente" ? userId : profile?.presidentId || profile?.associationId;
+  const presidentId = role === "Presidente" ? profile?.presidentId || userId : profile?.presidentId || profile?.associationId;
   if (!userId || !presidentId || !["Presidente", "CAS"].includes(role)) return { _id: null };
   return {
     presidentId, status: "Dimesso", followUpEnabled: true,

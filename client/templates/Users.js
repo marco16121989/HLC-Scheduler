@@ -1,4 +1,5 @@
 import { PasswordInput } from './PasswordInput.js';
+import { ChangePresidentDialog } from './ChangePresidentDialog.js';
 import { getLoginPasswordError, LOGIN_PASSWORD_MESSAGE } from '../../imports/api/loginPassword.js';
 import { useEffect, useRef, useState } from "react";
 import { Meteor } from "meteor/meteor";
@@ -96,7 +97,7 @@ const getCasIds = (user) => {
 const getCasId = (user) => getCasIds(user)[0] || "";
 
 const getPresidentId = (user, users) => {
-  if (user.role === "Presidente") return user.id;
+  if (user.role === "Presidente") return user.presidentId || user.id;
   if (user.presidentId) {
     return user.presidentId;
   }
@@ -119,7 +120,7 @@ export const getDefaultPresidentId = (role, manager, users) => {
   }
 
   if (manager.role === "Presidente") {
-    return manager.id;
+    return manager.presidentId || manager.id;
   }
 
   if (manager.role === "SM" || (manager.role === "CAS" && ["CAS", "GVP", "SM"].includes(role))) {
@@ -132,7 +133,7 @@ export const getDefaultPresidentId = (role, manager, users) => {
       (candidate) => candidate.role === "Presidente" && candidate.id === manager.id,
     );
     if (matchingPresident) {
-      return matchingPresident.id;
+      return getPresidentId(matchingPresident, users);
     }
 
     return getPresidentId(manager, users);
@@ -209,6 +210,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
   const [hospitalFilter, setHospitalFilter] = useState("all");
   const [departmentFilter, setDepartmentFilter] = useState("all");
   const [mobileFormOpen, setMobileFormOpen] = useState(false);
+  const [changePresidentOpen, setChangePresidentOpen] = useState(false);
   const formDialogRef = useRef(null);
   const [detailPresidentId, setDetailPresidentId] = useState(null);
   const [presidentSearch, setPresidentSearch] = useState("");
@@ -223,6 +225,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
     setHospitalFilter("all");
     setDepartmentFilter("all");
     setMobileFormOpen(false);
+    setChangePresidentOpen(false);
     setDetailPresidentId(null);
     setPresidentSearch("");
   }, [managedRole, manager?.id]);
@@ -270,10 +273,14 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
 
   const isEditing = editingId !== null;
   const editingUser = users.find((user) => user.id === editingId);
+  const isEditingPresident = managedRole === "CAS" && editingUser?.role === "Presidente";
+  const isEditingOwnProfile = managedRole === "CAS" && editingUser?.id === manager?.id &&
+    ["Presidente", "CAS"].includes(manager?.role);
   const isEditingOwnPresident = managedRole === "CAS" && isPresidentManager &&
     editingUser?.role === "Presidente" && editingUser.id === manager.id;
+  const isUsernameReadOnly = isEditing && !isEditingOwnPresident;
   const managerPresidentId = isServantManager ? manager.presidentId : isPresidentManager
-    ? manager.id
+    ? manager.presidentId || manager.id
     : isCasManager
       ? getDefaultPresidentId("GVP", manager, users)
       : isGvpManager
@@ -304,14 +311,14 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
     ? managedRole === "GVP"
       ? organizationUsers
       : [
-          users.find((user) => user.role === "Presidente" && user.id === managerPresidentId),
+          users.find((user) => user.role === "Presidente" && getPresidentId(user, users) === managerPresidentId),
           ...organizationUsers.filter((user) => user.role === managedRole),
         ].filter(Boolean)
     : isPresidentManager
     ? users.filter(
         (user) =>
           ["CAS", "GVP", "SM"].includes(user.role) &&
-          getPresidentId(user, users) === manager.id,
+          getPresidentId(user, users) === managerPresidentId,
       )
     : isCasManager
       ? users.filter(
@@ -338,10 +345,12 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
 
   const canEditUser = (user) =>
     (isPresidentManager && (user.role !== "Presidente" || (managedRole === "CAS" && user.id === manager.id))) ||
-    (isCasManager && getPagePermission(manager, "cas").edit && user.role === "CAS" && user.id !== manager.id) ||
+    (isCasManager && getPagePermission(manager, "cas").edit &&
+      (user.role === "CAS" || (managedRole === "CAS" && user.role === "Presidente")) && getPresidentId(user, users) === managerPresidentId) ||
     (isCasManager && getPagePermission(manager, "gvp").edit && user.role === "GVP" && getPresidentId(user, users) === managerPresidentId);
   const canEditManagedUser = (user) =>
     canEditUser(user) ||
+    (managedRole === "CAS" && isServantManager && user.role === "Presidente" && getPresidentId(user, users) === managerPresidentId && getPagePermission(manager, "cas").edit) ||
     (isGvpManager && getPagePermission(manager, "gvp").edit && user.role === "GVP") ||
     (isServantManager && user.id !== manager.id && getPresidentId(user, users) === managerPresidentId && getPagePermission(manager, ({CAS:"cas",GVP:"gvp",SM:"sm"})[user.role]).edit) ||
     (user.role === "SM" && user.id !== manager.id && getPagePermission(manager,"sm").edit && getPresidentId(user,users) === managerPresidentId);
@@ -373,8 +382,8 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
   const handleSubmit = async (event) => {
     event.preventDefault();
     if (submittingRef.current) return;
-    const username = isEditing ? form.username : formatUserName(form.username);
-    const role = isEditingOwnPresident ? "Presidente" : availableRoles.includes(form.role) ? form.role : availableRoles[0];
+    const username = isEditingOwnPresident ? form.username.trim() : isEditing ? form.username : formatUserName(form.username);
+    const role = isEditingPresident ? "Presidente" : availableRoles.includes(form.role) ? form.role : availableRoles[0];
     const presidentId = isTeamManager
       ? managerPresidentId || getDefaultPresidentId(role, manager, users)
       : ["CAS", "GVP", "SM"].includes(role)
@@ -382,7 +391,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
         : "";
     const validPresidentId = (
       (isTeamManager && presidentId === managerPresidentId) ||
-      users.some((user) => user.id === presidentId && user.role === "Presidente")
+      users.some((user) => getPresidentId(user, users) === presidentId && user.role === "Presidente")
     )
       ? presidentId
       : "";
@@ -396,7 +405,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
         ))
       : [];
     const validCasId = validCasIds[0] || "";
-    const hospitalAssignments = ["CAS", "GVP"].includes(role) || isEditingOwnPresident
+    const hospitalAssignments = ["CAS", "GVP"].includes(role) || isEditingPresident
       ? formHospitalAssignments.flatMap((assignment) => {
           const hospital = availableHospitals.find(
             (item) => item.id === assignment.hospitalId,
@@ -446,7 +455,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
       return;
     }
 
-    if (form.password && (form.password !== "1234" || isEditingOwnPresident)) {
+    if (form.password && (form.password !== "1234" || isEditingOwnProfile)) {
       const passwordError = getLoginPasswordError(form.password);
       if (passwordError) { setError(passwordError); return; }
     }
@@ -494,21 +503,29 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
     let savedUserId = editingId;
     let userSaved = false;
     try {
-      const associateDoctors = (role === "CAS" || isEditingOwnPresident) && hospitalAssignments.length > 0 && await confirmAction(
+      const associateDoctors = (role === "CAS" || isEditingPresident) && hospitalAssignments.length > 0 && await confirmAction(
         "Vuoi associare questo membro CAS anche ai medici dei reparti assegnati nelle strutture selezionate?" +
         (hospitalAssignments.some(assignment => !assignment.departmentIds.length) ? " Per le strutture senza reparti specifici verranno considerati tutti i reparti." : "") +
         " Le assegnazioni già presenti sui medici verranno mantenute.",
         { title: "Associa i medici al membro CAS", confirmLabel: "Sì, associa i medici", cancelLabel: "No, salva solo i reparti", tone: "primary" },
       );
-      if (isEditingOwnPresident) {
+      if (isEditingOwnProfile) {
         await Meteor.callAsync("hlc.updateMyProfile", {
-          username: editingUser.username,
+          username,
           firstName: form.firstName,
           lastName: form.lastName,
           email: form.email,
           emailNotifications: Boolean(editingUser.emailNotifications),
           phone: form.phone,
           password: form.password,
+          hospitalAssignments,
+        });
+      } else if (isEditingPresident) {
+        await Meteor.callAsync("hlc.updateCasPresidentDetails", editingId, {
+          firstName: form.firstName,
+          lastName: form.lastName,
+          email: form.email,
+          phone: form.phone,
           hospitalAssignments,
         });
       } else if (isEditing) {
@@ -584,6 +601,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
 
   const handleEdit = (user) => {
     if (submittingRef.current) return;
+    if (managedRole === "CAS" && !canEditManagedUser(user)) return;
     if (isTeamManager && !visibleUsers.some((item) => item.id === user.id)) {
       return;
     }
@@ -596,7 +614,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
       email: user.email || "",
       phone: user.phone || "",
       password: "",
-      role: managedRole === "CAS" && isPresidentManager && user.role === "Presidente" && user.id === manager.id
+      role: managedRole === "CAS" && user.role === "Presidente"
         ? "Presidente" : availableRoles.includes(user.role) ? user.role : availableRoles[0],
       presidentId: getPresidentId(user, users),
       casId: getCasId(user),
@@ -790,7 +808,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
 
     const casUsers = visibleUsers.filter(
       (user) =>
-        ["Presidente", "CAS"].includes(user.role) && getPresidentId(user, users) === president.id,
+        ["Presidente", "CAS"].includes(user.role) && getPresidentId(user, users) === getPresidentId(president, users),
     );
     casUsers.forEach((casUser) => {
       addUser(casUser);
@@ -805,7 +823,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
       .filter(
         (user) =>
           user.role === "GVP" &&
-          getPresidentId(user, users) === president.id &&
+          getPresidentId(user, users) === getPresidentId(president, users) &&
           !getCasId(user),
       )
       .forEach(addUser);
@@ -891,6 +909,8 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
               </h1>
               <p className="text-secondary mb-0">Gestisci gli utenti, i ruoli e le assegnazioni della squadra.</p>
             </div>
+            <div className="d-flex align-items-center gap-2">
+            {managedRole === "CAS" && isPresidentManager && <button className="btn btn-outline-primary" type="button" disabled={saving} onClick={() => setChangePresidentOpen(true)}>Cambia presidente</button>}
             {canCreateManagedRole && (
               <button
                 className={`btn btn-primary ${useModalForm ? "users-modal-insert" : "users-mobile-insert"}`}
@@ -903,9 +923,10 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
                   setMobileFormOpen(true);
                 }}
               >
-                {useModalForm ? <span aria-hidden="true">+</span> : "Inserisci"}
+                {useModalForm ? <svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" /></svg> : "Inserisci"}
               </button>
             )}
+            </div>
           </div>
         </div>
       </div>
@@ -927,7 +948,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
                 <div className="card-header users-form-header">
                   <h2 className="card-title" id="users-form-title">
                     {managedRole
-                      ? `${isEditing ? "Modifica" : "Inserisci"} ${roleLabel(isEditingOwnPresident ? "Presidente" : managedRole)}`
+                      ? `${isEditing ? "Modifica" : "Inserisci"} ${roleLabel(isEditingPresident ? "Presidente" : managedRole)}`
                       : isEditing ? "Modifica utente" : "Inserisci utente"}
                   </h2>
                   <button
@@ -952,20 +973,20 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
                         Nome utente
                       </label>
                       <input
-                        className={`form-control${isEditing ? " bg-body-secondary" : ""}`}
+                        className={`form-control${isUsernameReadOnly ? " bg-body-secondary" : ""}`}
                         id="user-username"
-                        readOnly={isEditing}
+                        readOnly={isUsernameReadOnly}
                         name="username"
                         type="text"
                         value={form.username}
-                        onChange={isEditing ? undefined : handleChange}
+                        onChange={isUsernameReadOnly ? undefined : handleChange}
                         autoComplete="username"
                         required
                       />
-                      {isEditing && <small className="text-secondary">Il nome utente non è modificabile.</small>}
+                      {isUsernameReadOnly && <small className="text-secondary">Il nome utente non è modificabile.</small>}
                     </div>
 
-                    {(["CAS", "GVP", "SM"].includes(form.role) || isEditingOwnPresident) && <>
+                    {(["CAS", "GVP", "SM"].includes(form.role) || isEditingPresident) && <>
                       {[["firstName", "Nome", "text", "given-name"], ["lastName", "Cognome", "text", "family-name"], ["email", "Email", "email", "email"], ["phone", "Telefono", "tel", "tel"]].map(([name, label, type, autoComplete]) => <div className="mb-3" key={name}>
                         <label className="form-label" htmlFor={`user-${name}`}>{label}</label>
                         <input className="form-control" id={`user-${name}`} name={name} type={type} autoComplete={autoComplete} value={form[name]} onChange={handleChange} />
@@ -990,7 +1011,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
                       </div>
                     )}
 
-                    {form.role === "Presidente" && !isEditingOwnPresident && (
+                    {form.role === "Presidente" && !isEditingPresident && (
                       <div className="mb-3">
                         <label className="form-label" htmlFor="user-cas-membership">CAS di appartenenza</label>
                         <input
@@ -1021,7 +1042,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
                           >
                             <option value="">Seleziona Presidente</option>
                             {presidentCandidates.map((president) => (
-                              <option key={president.id} value={president.id}>
+                              <option key={president.id} value={getPresidentId(president, users)}>
                                 {president.username}
                               </option>
                             ))}
@@ -1046,7 +1067,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
                       </div>
                     )}
 
-                    {(["CAS", "GVP"].includes(form.role) || isEditingOwnPresident) && (
+                    {(["CAS", "GVP"].includes(form.role) || isEditingPresident) && (
                       <fieldset className="mb-3">
                         <legend className="form-label">Ospedali e reparti associati</legend>
                         {availableHospitals.length === 0 ? (
@@ -1107,7 +1128,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
                     )}
 
 
-                    <div className="mb-0">
+                    {(!isEditingPresident || isEditingOwnProfile) && <div className="mb-0">
                       <label className="form-label" htmlFor="user-password">
                         Password
                       </label>
@@ -1121,17 +1142,17 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
                         autoComplete="new-password"
                         required={!isEditing}
                       />
-                      <div className="form-text">{LOGIN_PASSWORD_MESSAGE}{!isEditingOwnPresident && " Puoi assegnare 1234 come password temporanea da cambiare al primo accesso."}</div>
+                      <div className="form-text">{LOGIN_PASSWORD_MESSAGE}{!isEditingOwnProfile && " Puoi assegnare 1234 come password temporanea da cambiare al primo accesso."}</div>
                       {isEditing && (
                         <div className="form-text">
                           Lascia vuoto per mantenere la password attuale.
                         </div>
                       )}
-                    </div>
+                    </div>}
                   </div>
 
                   <div className="card-footer d-flex align-items-center gap-2">
-                    {isEditing && editingUser && !isProtectedPresidentAccount(editingUser) && (
+                    {isEditing && editingUser && editingUser.id !== manager?.id && !isProtectedPresidentAccount(editingUser) && (
                       <button
                         className="btn btn-outline-danger me-auto"
                         type="button"
@@ -1407,11 +1428,12 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
           </div>
         </div>
       </div>
+      {changePresidentOpen && managedRole === "CAS" && isPresidentManager && <ChangePresidentDialog president={manager} users={users} onClose={() => setChangePresidentOpen(false)} />}
       {detailPresidentId && (() => {
         const president = users.find((user) => user.id === detailPresidentId && user.role === "Presidente");
         if (!president) return null;
-        const linkedCas = users.filter((user) => user.role === "CAS" && getPresidentId(user, users) === president.id);
-        const linkedGvp = users.filter((user) => user.role === "GVP" && getPresidentId(user, users) === president.id);
+        const linkedCas = users.filter((user) => user.role === "CAS" && getPresidentId(user, users) === getPresidentId(president, users));
+        const linkedGvp = users.filter((user) => user.role === "GVP" && getPresidentId(user, users) === getPresidentId(president, users));
         const linkedUserRow = (user) => <li key={user.id}><span>{user.username}{user.disabled && <small className="d-block text-danger">Disattivato</small>}</span><button className={`btn btn-sm ${user.disabled ? "btn-outline-success" : "btn-outline-danger"}`} type="button" onClick={() => toggleManagedUserActive(user)}>{user.disabled ? "Attiva" : "Disattiva"}</button></li>;
         return <><button className="admin-president-detail-backdrop" type="button" aria-label="Chiudi dettagli Presidente" onClick={() => setDetailPresidentId(null)} /><div className="admin-president-detail-shell"><section className="card admin-president-detail" role="dialog" aria-modal="true" aria-labelledby="admin-president-detail-title"><div className="card-header d-flex align-items-center"><div><h2 className="card-title mb-0" id="admin-president-detail-title">{president.username}</h2>{president.casMembership && <small className="text-secondary">{president.casMembership}</small>}</div><button className="btn-close ms-auto" type="button" aria-label="Chiudi" onClick={() => setDetailPresidentId(null)} /></div><div className="card-body admin-president-detail-body"><section><h3>CAS <span className="badge text-bg-primary">{linkedCas.length}</span></h3>{linkedCas.length ? <ul>{linkedCas.map(linkedUserRow)}</ul> : <p className="text-secondary">Nessun CAS associato.</p>}</section><section><h3>GVP <span className="badge text-bg-info">{linkedGvp.length}</span></h3>{linkedGvp.length ? <ul>{linkedGvp.map(linkedUserRow)}</ul> : <p className="text-secondary">Nessun GVP associato.</p>}</section></div><div className="card-footer d-grid gap-2"><button className={`btn ${president.disabled ? "btn-outline-success" : "btn-outline-danger"}`} type="button" onClick={() => togglePresidentActive(president)}>{president.disabled ? "Attiva" : "Disattiva"}</button><button className="btn btn-primary" type="button" onClick={() => { setDetailPresidentId(null); handleEdit(president); }}>Modifica</button></div></section></div></>;
       })()}

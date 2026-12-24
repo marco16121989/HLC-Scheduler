@@ -120,7 +120,7 @@ const SearchableUserSelect = ({ presidentUsers = [], casUsers, gvpUsers, smUsers
 export const Permissions = ({ users, presidentId, canEdit = false, isAdmin = false, canManagePresident = false }) => {
   const managedUsers = users.filter((user) =>
     (isAdmin && user.role === "Presidente") ||
-    (user.role === "Presidente" && user.id === presidentId) ||
+    (user.role === "Presidente" && (user.presidentId || user.id) === presidentId) ||
     (["CAS", "GVP", "SM"].includes(user.role) && (user.presidentId === presidentId || user.associationId === presidentId)),
   );
   const sortByUsername = (first, second) => (first.username || "").localeCompare(second.username || "", "it", { sensitivity: "base" });

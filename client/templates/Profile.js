@@ -20,6 +20,7 @@ const formFromUser = (user) => ({
 });
 
 export const Profile = ({ currentUser, hospitals = [] }) => {
+  const canEditUsername = currentUser.role === "Presidente";
   const [form, setForm] = useState(() => formFromUser(currentUser));
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -32,8 +33,8 @@ export const Profile = ({ currentUser, hospitals = [] }) => {
   const availableHospitals = currentUser.role === "Admin"
     ? hospitals
     : hospitals.filter((hospital) => hospital.presidentId === (
-      currentUser.role === "Presidente"
-        ? currentUser.id
+      currentUser?.role === "Presidente"
+        ? (currentUser.presidentId || currentUser.id)
         : currentUser.presidentId || currentUser.associationId
     ));
   const assignedHospitals = availableHospitals.filter((hospital) =>
@@ -123,7 +124,7 @@ export const Profile = ({ currentUser, hospitals = [] }) => {
     if (form.password !== form.confirmPassword)return fail("Le password non coincidono.","confirmPassword");
     setSaving(true);
     Meteor.call("hlc.updateMyProfile", {
-      username: currentUser.username,
+      username: canEditUsername ? form.username.trim() : currentUser.username,
       firstName: form.firstName,
       lastName: form.lastName,
       email: form.email,
@@ -157,7 +158,7 @@ export const Profile = ({ currentUser, hospitals = [] }) => {
               <div className="row g-3">
                 <div className="col-12 col-md-6"><label className="form-label" htmlFor="profile-first-name">Nome</label><input className="form-control" id="profile-first-name" name="firstName" value={form.firstName} onChange={update} /></div>
                 <div className="col-12 col-md-6"><label className="form-label" htmlFor="profile-last-name">Cognome</label><input className="form-control" id="profile-last-name" name="lastName" value={form.lastName} onChange={update} /></div>
-                <div className="col-12 col-md-6"><label className="form-label" htmlFor="profile-username">Nome utente</label><input className="form-control bg-body-secondary" id="profile-username" name="username" {...fieldFeedback("username")} value={form.username} readOnly autoComplete="username" /><small className="text-secondary">Il nome utente non è modificabile.</small></div>
+                <div className="col-12 col-md-6"><label className="form-label" htmlFor="profile-username">Nome utente</label><input className={`form-control${canEditUsername ? "" : " bg-body-secondary"}`} id="profile-username" name="username" {...fieldFeedback("username")} value={form.username} readOnly={!canEditUsername} onChange={canEditUsername ? update : undefined} autoComplete="username" />{!canEditUsername && <small className="text-secondary">Il nome utente non è modificabile.</small>}</div>
                 <div className="col-12 col-md-6"><label className="form-label" htmlFor="profile-role">Ruolo</label><input className="form-control" id="profile-role" value={currentUser.role} readOnly disabled /></div>
                 <div className="col-12 col-md-6"><label className="form-label" htmlFor="profile-email">E-mail</label><input className="form-control" id="profile-email" name="email" {...fieldFeedback("email")} type="email" value={form.email} onChange={update} autoComplete="email" /></div>
                 <div className="col-12 col-md-6"><label className="form-label" htmlFor="profile-phone">Telefono</label><input className="form-control" id="profile-phone" name="phone" type="tel" value={form.phone} onChange={update} autoComplete="tel" /></div>

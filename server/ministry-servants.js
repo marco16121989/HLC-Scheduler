@@ -24,7 +24,7 @@ export function createMinistryServantPolicy({ Meteor, getPagePermission, collect
         let allowed = accountMethods.has(name);
         if (['hlc.applyRecordChanges', 'hlc.replaceRecords'].includes(name)) allowed = can(actor, pageForKind[args[0]], 'edit');
         else if (name === 'hlc.syncUsers') allowed = ['cas', 'gvp', 'sm'].some(page => can(actor, page, 'edit'));
-        else if (['hlc.updateCasHospitalAssignments', 'hlc.assignDoctorsFromCasDepartments'].includes(name)) allowed = can(actor, 'cas', 'edit');
+        else if (['hlc.updateCasHospitalAssignments', 'hlc.updateCasPresidentDetails', 'hlc.assignDoctorsFromCasDepartments'].includes(name)) allowed = can(actor, 'cas', 'edit');
         else if (operations[name]) allowed = can(actor, ...operations[name]);
         if (!allowed) throw denied();
       }
@@ -46,7 +46,7 @@ export function createMinistryServantPolicy({ Meteor, getPagePermission, collect
         'profile.associationId': 1, 'profile.casId': 1, 'profile.casIds': 1, 'profile.email': 1, 'profile.phone': 1,
         'profile.disabled': 1, 'profile.isSecretary': 1, 'profile.hospitalAssignments': 1, 'profile.hospitalId': 1, 'profile.departmentId': 1 };
       if (can(actor, 'permissions')) fields['profile.pagePermissions'] = 1;
-      cursors.push(Meteor.users.find({ $or: [{ _id: actor._id }, { _id: presidentId }, {
+      cursors.push(Meteor.users.find({ $or: [{ _id: actor._id }, { "profile.role": "Presidente", $or: [{ _id: presidentId }, { "profile.presidentId": presidentId }] }, {
         'profile.role': { $in: roles }, $or: [{ 'profile.presidentId': presidentId }, { 'profile.associationId': presidentId }],
       }] }, { fields }));
     }

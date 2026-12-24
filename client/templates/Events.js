@@ -91,7 +91,7 @@ export const Events = ({ events = [], users = [], currentUser, presidentId }) =>
   const canRespond = getPagePermission(currentUser, "events").view;
   const organizationUsers = useMemo(() => users.filter((user) =>
     user.id !== currentUser.id &&
-    ((user.role === "Presidente" && user.id === presidentId) ||
+    ((user.role === "Presidente" && (user.presidentId || user.id) === presidentId) ||
       (["CAS", "GVP", "SM"].includes(user.role) && (user.presidentId === presidentId || user.associationId === presidentId))),
   ), [users, currentUser.id, presidentId]);
   const casUsers = organizationUsers

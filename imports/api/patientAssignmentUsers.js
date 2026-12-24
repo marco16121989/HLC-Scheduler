@@ -4,8 +4,8 @@ export const getPatientAssignmentGvpLabel = (user) =>
 
 export const getPatientAssignmentGvpUsers = (users, presidentId) => {
   if (!presidentId) return [];
-  const casIds = new Set(users.filter(user => user.role === "CAS" &&
-    (user.presidentId || user.associationId) === presidentId).map(user => user.id));
+  const casIds = new Set(users.filter(user => ["Presidente", "CAS"].includes(user.role) &&
+    (user.presidentId || (user.role === "Presidente" ? user.id : user.associationId)) === presidentId).map(user => user.id));
   casIds.add(presidentId);
   return users.filter(user => {
     if (user.role !== "GVP") return false;

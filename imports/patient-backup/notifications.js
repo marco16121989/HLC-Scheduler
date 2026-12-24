@@ -2,7 +2,8 @@ import { isFollowUpPatient } from '../api/patientFollowUp.js';
 const ids=(patient,kind)=>[...new Set([...(patient?.[kind+'Ids'] || []),patient?.[kind+'Id']].filter(Boolean))];
 export function withPatientNotifications(before,after,actor,members) {
   const notices=[...(before?._backupNotifications || [])],patient=after.deleted?before:after;
-  const coordinators=[...new Set([patient.presidentId,...ids(patient,'cas')])];
+  const presidents=members.filter(member=>member.profile?.role==='Presidente' && (member.profile.presidentId || member._id)===patient.presidentId).map(member=>member._id);
+  const coordinators=[...new Set([...presidents,...ids(patient,'cas')])];
   const gvp=ids(patient,'gvp'),name=`${patient.lastName || ''} ${patient.firstName || ''}`.trim();
   const add=(recipients,type,message,noteText)=>{
     for(const recipientId of new Set(recipients)) {
@@ -17,7 +18,7 @@ export function withPatientNotifications(before,after,actor,members) {
     if(actor.profile.role==='Presidente')add(ids(patient,'cas').filter(id=>!ids(before,'cas').includes(id)),'patient-assignment',`Ti è stato assegnato il paziente ${name}.`);
     add(ids(before,'gvp').filter(id=>!gvp.includes(id)),'patient-unassignment',`Non sei più assegnato al paziente ${name}.`);
     if(after.status==='Dimesso' && before?.status!=='Dimesso')add(gvp,'patient-discharged',`Il paziente ${name} è stato dimesso.`);
-    if(after.status==='Deceduto' && before?.status!=='Deceduto')add([patient.presidentId],'patient-deceased',`Il paziente ${name} è stato indicato come deceduto.`);
+    if(after.status==='Deceduto' && before?.status!=='Deceduto')add(presidents,'patient-deceased',`Il paziente ${name} è stato indicato come deceduto.`);
     for(const field of ['gvpNotes','casNotes'])for(const note of Array.isArray(after[field])?after[field]:[]) {
       if((Array.isArray(before?.[field])?before[field]:[]).some(n=>n.id===note.id))continue;
       const recipients=field==='casNotes' || actor.profile.role==='GVP'?coordinators:isFollowUpPatient(after)?[]:gvp;
@@ -32,7 +33,8 @@ export function patientNotifications(patients,user,reads={},now=new Date()) {
   for(const patient of patients) {
     notices.push(...(patient._backupNotifications || []).filter(n=>n.recipientId===user._id));
     if(patient.deleted || patient.admissionType!=='scheduled' || ['Dimesso','Deceduto','Trasferito'].includes(patient.status))continue;
-    if(![patient.presidentId,...ids(patient,'cas'),...ids(patient,'gvp')].includes(user._id))continue;
+    const isPresident=user.profile?.role==='Presidente' && (user.profile.presidentId || user._id)===patient.presidentId;
+    if(!isPresident && ![...ids(patient,'cas'),...ids(patient,'gvp')].includes(user._id))continue;
     const match=/^(\d{4})-(\d{2})-(\d{2})$/.exec(patient.admissionDate || '');if(!match)continue;
     const admission=new Date(+match[1],+match[2]-1,+match[3]),days=Math.round((admission-start)/86400000);
     if(![7,2].includes(days))continue;

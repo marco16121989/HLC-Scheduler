@@ -167,8 +167,8 @@ export const Home = ({
   const markNotificationRead = (notificationId) => Meteor.call("hlc.markNotificationAsRead", notificationId);
   const markAllNotificationsRead = () => Meteor.call("hlc.markAllNotificationsAsRead");
   const presidentId =
-    user.role === "Presidente"
-      ? user.id
+    user?.role === "Presidente"
+      ? (user.presidentId || user.id)
       : ["CAS", "GVP", "SM"].includes(user.role)
         ? user.presidentId || user.associationId
         : "";

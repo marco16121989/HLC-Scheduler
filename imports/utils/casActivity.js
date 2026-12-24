@@ -12,13 +12,14 @@ export const buildCasActivity = (users, accessLogs, days = 30, now = new Date())
     if (time >= cutoff) countsByPresident.set(presidentId, (countsByPresident.get(presidentId) || 0) + 1);
   }
   return users.filter((user) => user.role === "Presidente").map((user) => {
-    const latest = latestByPresident.get(user.id);
+    const organizationId = user.presidentId || user.id;
+    const latest = latestByPresident.get(organizationId);
     return {
       id: user.id,
       name: user.casMembership || "CAS non specificato",
       president: user.username || "Presidente non specificato",
       lastAccess: latest === undefined ? null : new Date(latest),
-      accessCount: countsByPresident.get(user.id) || 0,
+      accessCount: countsByPresident.get(organizationId) || 0,
       active: latest !== undefined && latest >= cutoff,
     };
   }).sort((a, b) => b.accessCount - a.accessCount || a.name.localeCompare(b.name, "it-IT") || a.president.localeCompare(b.president, "it-IT"));

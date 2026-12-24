@@ -647,7 +647,7 @@ export const Patients = ({
   const selectedDepartment = availableDepartments.find((department) => department.id === details.departmentId);
   const visibleCasUsers = users.filter(
     (user) =>
-      (user.role === "Presidente" && user.id === presidentId) ||
+      (user.role === "Presidente" && (user.presidentId || user.id) === presidentId) ||
       (user.role === "CAS" && (user.presidentId || user.associationId) === presidentId),
   );
   const isCasAssignedToDepartment = (user, department) => {

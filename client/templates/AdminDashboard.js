@@ -105,7 +105,7 @@ export const AdminDashboard = ({ accessLogs = [], users = [] }) => {
     });
     return () => { active = false; };
   }, []);
-  const casByPresidentId = new Map(users.map((user) => [user.id, user.casMembership]));
+  const casByPresidentId = new Map(users.filter(user => user.role === "Presidente").map((user) => [user.presidentId || user.id, user.casMembership]));
   const now = new Date();
   const casActivity = buildCasActivity(users, accessLogs, activityDays, now);
   const todayAccesses = filterPeriodAccesses(accessLogs, "day", now);

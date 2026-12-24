@@ -6,8 +6,8 @@ export const getGvpUsersSelector = (actorId, presidentId, canViewPermissions) =>
     ...(canViewPermissions
       ? [{ "profile.presidentId": presidentId }, { "profile.associationId": presidentId }]
       : [
-          { "profile.role": "CAS", "profile.presidentId": presidentId },
-          { "profile.role": "CAS", "profile.associationId": presidentId },
+          { "profile.role": { $in: ["Presidente", "CAS"] }, "profile.presidentId": presidentId },
+          { "profile.role": { $in: ["Presidente", "CAS"] }, "profile.associationId": presidentId },
         ]),
   ],
 });

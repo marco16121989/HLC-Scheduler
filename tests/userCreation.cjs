@@ -15,7 +15,7 @@ function fixture(existingUsername, existingAccount = null, actorProfile = { role
     getLoginPasswordError, requireUser() {}, check() {},
     Meteor: {
       Error: class extends Error { constructor(code, reason) { super(reason); this.error = code; this.reason = reason; } },
-      users: { findOneAsync: async (id) => id === "p" ? { _id: "p", profile: actorProfile } : existingAccount && id === "client-id" ? existingAccount : null, updateAsync: async (...args) => writes.push(args), find: () => ({ fetchAsync: async () => [] }) },
+      users: { findOneAsync: async (id) => id === "p" ? { _id: "p", profile: actorProfile } : existingAccount && id === "client-id" ? existingAccount : null, updateAsync: async (...args) => { writes.push(args); return 1; }, find: () => ({ fetchAsync: async () => [] }) },
     },
     Accounts: {
       setPasswordAsync: async () => {},
@@ -111,3 +111,6 @@ test('delegated servant management cannot promote a CAS to secretary or alter pr
 });
 
 test('user creation returns the real account ID for an explicitly confirmed follow-up action',async()=>{const view=fixture(null);const result=await view.run('New CAS','1234',{role:'CAS'});assert.deepEqual(result.createdUsers,[{temporaryId:'client-id',id:'new-account'}]);});
+
+
+test('promoted President creates CAS accounts within the existing organization instead of their personal account ID',async()=>{const f=fixture(null,null,{role:'Presidente',presidentId:'organization'});await f.run('Nuovo CAS','1234',{role:'CAS',presidentId:'organization'});assert.equal(f.created[0].profile.presidentId,'organization');});

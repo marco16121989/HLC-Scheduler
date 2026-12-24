@@ -23,6 +23,10 @@ export function patientDeviceMethods(methods) {
 }
 
 export function registerPatientBackups({PatientsCollection, NotificationsCollection, getActorPresidentId, isImpersonating,guardMethods=methods=>methods,getMongoDb}) {
+  async function casPresident(cas) {
+    const original = await Meteor.users.findOneAsync(cas);
+    return original?.profile?.role === 'Presidente' ? original : Meteor.users.findOneAsync({ 'profile.role': 'Presidente', 'profile.presidentId': cas });
+  }
   let relay;
   function storage() {
     if(relay) return relay;
@@ -47,7 +51,7 @@ export function registerPatientBackups({PatientsCollection, NotificationsCollect
     if(!context.userId || isImpersonating(context.connection?.id)) throw new Meteor.Error('not-authorized','L’archivio pazienti non è accessibile in modalità assistenza.');
     const user=await Meteor.users.findOneAsync(context.userId);
     if(!['Presidente','CAS','GVP'].includes(user?.profile?.role) || user.profile.disabled) throw new Meteor.Error('not-authorized','Archivio riservato agli utenti del CAS.');
-    const cas=await getActorPresidentId(user), president=cas && await Meteor.users.findOneAsync(cas);
+    const cas=await getActorPresidentId(user), president=cas && await casPresident(cas);
     if(!president || president.profile?.disabled) throw new Meteor.Error('not-authorized','CAS non disponibile.');
     if(writing && (user.profile.role==='GVP' || !getPagePermission({...user.profile,role:user.profile.role},'patients').edit)) throw new Meteor.Error('not-authorized','Non puoi modificare i pazienti.');
     return {user,cas,role:user.profile.role};
@@ -136,7 +140,7 @@ export function registerPatientBackups({PatientsCollection, NotificationsCollect
         archiveMode:sharedArchive?'cas':'gvp',
         databaseRecoveryRequired:state?.migrated===true && state.databaseOriginalsRetained!==true,
         canWrite:role!=='GVP' && getPagePermission({...user.profile},'patients').edit,
-        sharedFields:(await Meteor.users.findOneAsync(cas))?.profile?.gvpPatientSharedFields || DEFAULT_GVP_PATIENT_SHARED_FIELDS,
+        sharedFields:(await casPresident(cas))?.profile?.gvpPatientSharedFields || DEFAULT_GVP_PATIENT_SHARED_FIELDS,
         members:role==='GVP'?[]:await roster(cas),
         verifier:sharedArchive?state?.verifier || null:state?.proofs?.[user._id] || null,
         passwordAccess:sharedArchive?state?.passwordAccess || null:null,
@@ -163,7 +167,7 @@ export function registerPatientBackups({PatientsCollection, NotificationsCollect
       const selected=new Set(includeAllClosed===true
         ?Object.entries(state.records).filter(([,record])=>record.archived && !record.deleted).map(([id])=>id)
         :snapshot.records.filter(record=>record.archived && !record.deleted).map(record=>record.id));
-      const sharedFields=(await Meteor.users.findOneAsync(cas))?.profile?.gvpPatientSharedFields || DEFAULT_GVP_PATIENT_SHARED_FIELDS;
+      const sharedFields=(await casPresident(cas))?.profile?.gvpPatientSharedFields || DEFAULT_GVP_PATIENT_SHARED_FIELDS;
       const databasePatients=[];
       if(selected.size)for(const patient of await PatientsCollection.find({presidentId:cas,_id:{$in:[...selected]}}).fetchAsync()) {
         if(!patient.__patientArchive || patient.__patientArchive.deleted)continue;

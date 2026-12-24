@@ -6,7 +6,7 @@ const { getLoginPasswordError } = new Function(fs.readFileSync(path.join(__dirna
 const source = fs.readFileSync(path.join(__dirname, '../server/account-policy.js'), 'utf8');
 const { createAccountPolicy } = new Function('getLoginPasswordError', source.replace(/^import .*;\r?\n/gm, '').replace('export function', 'function') + ';return {createAccountPolicy};')(getLoginPasswordError);
 
-function fixture({ initial = true, required = false, role = 'CAS', failPassword = false } = {}) {
+function fixture({ initial = true, required = false, role = 'CAS', failPassword = false, recoverPresidentHandover } = {}) {
   const user = { _id: 'u', services: { password: { bcrypt: 'existing-hash' } }, profile: { role, mustChangePassword: required } };
   const updates = [], passwords = [], hooks = [], methods = {};
   let observed, onStop, stopped = false;
@@ -38,10 +38,31 @@ function fixture({ initial = true, required = false, role = 'CAS', failPassword 
       passwords.push({ id, password, options }); user.services.password.bcrypt = 'new-hash';
     },
   };
-  const policy = createAccountPolicy({ Meteor, Accounts }); policy.register();
+  const policy = createAccountPolicy({ Meteor, Accounts, recoverPresidentHandover }); policy.register();
   const context = { userId: 'u', onStop: fn => { onStop = fn; }, stop: () => { onStop?.(); } };
   return { policy, user, updates, passwords, methods, hooks, context, get observed() { return observed; }, get stopped() { return stopped; } };
 }
+
+test('president handover: frozen accounts cannot run methods, publish, log in or change the initial password before recovery', async () => {
+  const f = fixture({ initial: false }); f.user.presidentHandover = 'pending';
+  const blocked = error => error.error === 'president-change-pending';
+  await assert.rejects(f.policy.guardMethods({ test() { throw Error('Must not execute'); } }).test.call(f.context), blocked);
+  await assert.rejects(f.policy.guardPublication(() => { throw Error('Must not publish'); }).call(f.context), blocked);
+  await assert.rejects(f.hooks[0]({ allowed: true, user: f.user }), blocked);
+  await assert.rejects(f.methods['hlc.changeInitialPassword'].call(f.context, {}), blocked);
+  assert.equal(f.passwords.length, 0);
+});
+
+test('president handover: a pending marker closes an active publication and recovery is attempted before access', async () => {
+  let recover;
+  const f = fixture({ initial: false, recoverPresidentHandover: id => recover(id) });
+  await f.policy.guardPublication(() => true).call(f.context);
+  f.observed.changed('u', { presidentHandover: 'pending' }); assert.equal(f.stopped, true);
+  f.user.presidentHandover = 'pending'; let calls = 0;
+  recover = async id => { assert.equal(id, 'u'); calls++; delete f.user.presidentHandover; };
+  await f.policy.assertAllowed('u'); assert.equal(calls, 1);
+  await f.policy.assertAllowed('u'); assert.equal(calls, 1);
+});
 
 for (const role of ['Admin', 'Presidente', 'CAS', 'GVP']) {
   test(`initial password: ${role} is required to change it on login and session resume`, async () => {

@@ -43,7 +43,7 @@ export const PatientReports = ({ patients = [], hospitals = [], users = [], curr
   const [casFilter, setCasFilter] = useState("all");
   const availableYears = [...new Set(patients.map((patient) => patient.admissionDate?.slice(0, 4)).filter(Boolean))].sort((a, b) => b.localeCompare(a));
   const casUsers = users.filter((user) =>
-    (user.role === "Presidente" && user.id === presidentId) ||
+    (user.role === "Presidente" && (user.presidentId || user.id) === presidentId) ||
     (user.role === "CAS" && (user.presidentId || user.associationId) === presidentId),
   ).sort((a, b) => (a.username || "").localeCompare(b.username || "", "it-IT"));
   const visiblePatients = useMemo(() => patients.filter((patient) => {

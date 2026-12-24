@@ -7,15 +7,15 @@ export function createCasDoctorAssignmentMethod({ Meteor, check, requireUser, ge
     const role = actor?.profile?.role;
     const presidentId = actor && await getActorPresidentId(actor);
     const canManage = role === 'Presidente' ||
-      (['CAS', 'SM'].includes(role) && casUserId !== actor._id && getPagePermission(actor.profile, 'cas').edit);
+      (['CAS', 'SM'].includes(role) && getPagePermission(actor.profile, 'cas').edit);
     if (!canManage || !presidentId || actor.profile.disabled) {
       throw new Meteor.Error('not-authorized', 'Non puoi associare i medici a questo membro CAS.');
     }
-    const member = role === 'Presidente' && casUserId === actor._id ? actor : await Meteor.users.findOneAsync({
-      _id: casUserId, 'profile.role': 'CAS',
-      $or: [{ 'profile.presidentId': presidentId }, { 'profile.associationId': presidentId }],
+    const member = casUserId === actor._id ? actor : await Meteor.users.findOneAsync({
+      _id: casUserId, 'profile.role': { $in: ['Presidente', 'CAS'] },
+      $or: [{ 'profile.presidentId': presidentId }, { 'profile.associationId': presidentId }, { _id: presidentId, 'profile.role': 'Presidente' }],
     });
-    if (!member) throw new Meteor.Error('not-authorized', 'CAS non disponibile.');
+    if (!member || !['Presidente', 'CAS'].includes(member.profile?.role)) throw new Meteor.Error('not-authorized', 'CAS non disponibile.');
     const profile = member.profile;
     const assignments = Array.isArray(profile.hospitalAssignments) ? profile.hospitalAssignments
       : profile.hospitalId ? [{ hospitalId: profile.hospitalId, departmentIds: profile.departmentId ? [profile.departmentId] : [] }] : [];

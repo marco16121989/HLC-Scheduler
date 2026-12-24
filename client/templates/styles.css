@@ -4498,6 +4498,7 @@ button[aria-label^="Informazioni sui permessi"] span::after {
   font-size: 1.75rem;
   line-height: 1;
 }
+.users-modal-insert > svg { display: block; flex: 0 0 auto; }
 
 .users-modal-layout .users-form-column { display: none; }
 .users-modal-layout .users-form-column.is-mobile-open {

@@ -71,20 +71,25 @@ test('user records preserve the stored username exactly, including legacy capita
   assert.equal(convert({ _id: 'u', username: 'legacy.NAME', profile: { role: 'CAS' } }).username, 'legacy.NAME');
 });
 
-function profileMethod() {
+function profileMethod(role = 'CAS', { occupiedUsername = '', renameError = null } = {}) {
   const source = read('server/main.js'), start = source.indexOf('  async "hlc.updateMyProfile"'), end = source.indexOf('  async "hlc.replaceRecords"', start);
-  const writes = [], passwordWrites = [];
+  const writes = [], passwordWrites = [], usernameWrites = [];
+  const actor = { _id: 'u', username: 'Original Name', profile: { role } };
   const env = {
     getLoginPasswordError, requireUser() {}, check() {}, emailPattern: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
     Meteor: { Error: class extends Error { constructor(code, reason) { super(reason); this.error = code; } }, users: {
-      findOneAsync: async () => ({ _id: 'u', username: 'Original Name', profile: { role: 'CAS' } }),
+      findOneAsync: async () => actor,
       updateAsync: async (...args) => writes.push(args),
     } }, HospitalsCollection: { find: () => ({ fetchAsync: async () => [] }) },
-    Accounts: { setPasswordAsync: async (...args) => passwordWrites.push(args) },
+    Accounts: {
+      setPasswordAsync: async (...args) => passwordWrites.push(args),
+      findUserByUsername: async username => occupiedUsername && occupiedUsername.toLowerCase() === username.toLowerCase() ? { _id: 'other' } : null,
+      setUsername: async (id, username) => { if (renameError) throw renameError; usernameWrites.push([id, username]); actor.username = username; },
+    },
   };
   const method = new Function(...Object.keys(env), `return ({${source.slice(start, end)}})['hlc.updateMyProfile'];`)(...Object.values(env));
   const base = { username: 'Original Name', firstName: 'Anna', lastName: 'Rossi', email: '', emailNotifications: false, phone: '', password: '', hospitalAssignments: [] };
-  return { writes, passwordWrites, run: changes => method.call({ userId: 'u' }, { ...base, ...changes }) };
+  return { writes, passwordWrites, usernameWrites, actor, run: changes => method.call({ userId: 'u' }, { ...base, ...changes }) };
 }
 
 test('profile server: rejects renaming and invalid values before any database write', async () => {
@@ -115,5 +120,45 @@ test('profile UI: refuses each missing password requirement and keeps the entere
     assert.equal(f.calls.length, 0);
     assert.equal(f.field('profile-password').props.value, password);
     assert.equal(f.field('profile-password').props['aria-invalid'], true);
+  }
+});
+
+test('President username is editable in their profile, while CAS, GVP and SM remain readonly', () => {
+  for (const role of ['Presidente', 'CAS', 'GVP', 'SM']) {
+    const f = renderComponent('client/templates/Profile.js', 'Profile', { props: { currentUser: { id: 'u', role, username: 'Original Name' } } });
+    const input = f.field('profile-username');
+    assert.equal(input.props.readOnly, role !== 'Presidente');
+    if (role !== 'Presidente') { assert.equal(input.props.onChange, undefined); continue; }
+    input.props.onChange({ target: { name: 'username', value: ' Nuovo Presidente ' } });
+    f.submit(); assert.equal(f.calls[0][1].username, 'Nuovo Presidente');
+    f.respond({ error: 'username-exists', reason: 'Nome utente già in uso.' });
+    assert.equal(f.field('profile-username').props.value, ' Nuovo Presidente ');
+    assert.equal(f.field('profile-username').props['aria-invalid'], true);
+  }
+});
+
+test('only the President can rename themselves using Accounts, after all profile validation', async () => {
+  for (const role of ['CAS', 'GVP', 'SM', 'Admin']) {
+    const f = profileMethod(role);
+    await assert.rejects(f.run({ username: 'Nuovo nome' }), error => error.error === 'username-locked');
+    assert.equal(f.writes.length, 0); assert.equal(f.usernameWrites.length, 0);
+  }
+  const f = profileMethod('Presidente');
+  await assert.rejects(f.run({ username: 'Nuovo nome', email: 'bad' }), error => error.error === 'invalid-email');
+  await assert.rejects(f.run({ username: '  ' }), error => error.error === 'username-required');
+  assert.equal(f.usernameWrites.length, 0);
+  await f.run({ username: ' Nuovo nome ' });
+  assert.deepEqual(f.usernameWrites, [['u', 'Nuovo nome']]);
+  assert.equal(f.actor.username, 'Nuovo nome');
+  assert.equal(f.writes.length, 1);
+  assert.equal(Object.hasOwn(f.writes[0][1].$set, 'profile.role'), false);
+});
+
+test('a duplicate username, including case variants and a concurrent Accounts conflict, keeps the old President username', async () => {
+  for (const options of [{ occupiedUsername: 'OCCUPATO' }, { renameError: { error: 403 } }]) {
+    const f = profileMethod('Presidente', options);
+    await assert.rejects(f.run({ username: 'occupato' }), error => error.error === 'username-exists');
+    assert.equal(f.actor.username, 'Original Name');
+    assert.equal(f.writes.length, 0); assert.equal(f.passwordWrites.length, 0);
   }
 });

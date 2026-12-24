@@ -117,7 +117,7 @@ export const Doctors = ({
 
   const isEditing = editingId !== null;
   const availableCasUsers = users.filter((user) =>
-    (user.role === "Presidente" && user.id === presidentId) ||
+    (user.role === "Presidente" && (user.presidentId || user.id) === presidentId) ||
     (user.role === "CAS" && (user.presidentId || user.associationId) === presidentId),
   ).sort((first, second) => (first.username || "").localeCompare(second.username || "", "it-IT"));
   const visibleDoctors = doctors.filter(

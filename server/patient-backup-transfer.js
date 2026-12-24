@@ -35,7 +35,7 @@ export async function transferLocalBackupArchives({source,db,expectedDatabase,ex
   // Tutti i CAS sono verificati prima di qualsiasi scrittura. Non si può usare
   // un archivio locale per creare un nuovo account o sostituire un archivio diverso.
   for(const bundle of bundles) {
-    const owner=await db.collection('users').findOne({_id:bundle.cas,'profile.role':'Presidente'},{projection:{_id:1}});
+    const owner=await db.collection('users').findOne({'profile.role':'Presidente',$or:[{_id:bundle.cas},{'profile.presidentId':bundle.cas}]},{projection:{_id:1}});
     if(!owner)throw problem('wrong-cas','Un archivio non corrisponde a un Presidente nel database di destinazione.');
     const existing=await repo.read(bundle.cas);
     if(existing && JSON.stringify(existing)!==JSON.stringify(bundle.state))throw problem('backup-conflict','La destinazione contiene un archivio diverso. Nessuna sovrascrittura consentita.');

@@ -286,7 +286,7 @@ export const App = () => {
   const setPresentations = (update) => {
     const next = typeof update === "function" ? update(presentations) : update;
     const organizationId = user?.role === "Presidente"
-      ? user.id
+      ? (user.presidentId || user.id)
       : user?.presidentId || user?.associationId || "";
     const writableRecords = user?.role === "Admin"
       ? next
