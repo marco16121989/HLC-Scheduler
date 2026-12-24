@@ -1,6 +1,42 @@
 {
-  "lastProcessedCommit": "5335c00ea339c8ab067923134fe17e75c4fe7f46",
+  "lastProcessedCommit": "100ec7df00422a8f02376926fb68b57b1dd95b70",
   "updates": [
+    {
+      "version": "1.0.33",
+      "releaseNumber": 33,
+      "sourceCommit": "100ec7df00422a8f02376926fb68b57b1dd95b70",
+      "date": "2026-12-23",
+      "summary": "Aggiornamenti alle funzionalità del gestionale",
+      "changes": [
+        "Aggiornata la gestione dei pazienti.",
+        "Aggiornata la gestione degli utenti e dei permessi.",
+        "Aggiornate le sezioni ospedali, reparti e medici.",
+        "Aggiornata la gestione degli eventi e delle assenze.",
+        "Aggiornata l’interfaccia del gestionale.",
+        "Aggiornate le sezioni dei file utili e delle segnalazioni.",
+        "Aggiornata la documentazione.",
+        "Aggiornate le funzionalità del gestionale.",
+        "Aggiornati i controlli automatici del software."
+      ]
+    },
+    {
+      "version": "1.0.32",
+      "releaseNumber": 32,
+      "sourceCommit": "85748c7670a10ef9be85af172819113fb5bad1e1",
+      "date": "2026-12-23",
+      "summary": "Aggiornamenti alle funzionalità del gestionale",
+      "changes": [
+        "Aggiornata la gestione dei pazienti.",
+        "Aggiornata la gestione degli utenti e dei permessi.",
+        "Aggiornate le sezioni ospedali, reparti e medici.",
+        "Aggiornata la gestione degli eventi e delle assenze.",
+        "Aggiornata l’interfaccia del gestionale.",
+        "Aggiornate le sezioni dei file utili e delle segnalazioni.",
+        "Aggiornata la documentazione.",
+        "Aggiornate le funzionalità del gestionale.",
+        "Aggiornati i controlli automatici del software."
+      ]
+    },
     {
       "version": "1.0.31",
       "releaseNumber": 31,
