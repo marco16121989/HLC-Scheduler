@@ -37,7 +37,6 @@ export const Absences = ({ absences = [], users = [], currentUser }) => {
       setError("");
     });
   };
-
   const remove = async (absence) => {
     if (!await confirmAction("Eliminare questo periodo di assenza?")) return;
     Meteor.call("hlc.deleteAbsence", absence.id, (methodError) => {
