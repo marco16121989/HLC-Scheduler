@@ -65,12 +65,11 @@ test("repeated doctors become one doctor with all distinct departments", () => {
   assert.equal(records[0].doctorType, "Non indicato");
 });
 
-test("blocks incomplete names, invalid headers, existing doctors, reused emails and conflicting contacts", () => {
+test("blocks incomplete names, invalid headers, existing doctors and conflicting contacts", () => {
   assert.throws(() => parse(["Rossi", "", "Ospedale San Carlo", "Cardiologia"]).map((row) => build([row])), /Nome/);
   assert.throws(() => parseDoctorImportRows([["Nome"]], hospitals), /Colonna mancante/);
   assert.throws(() => parseDoctorImportRows([[...headers, "Nome"], mario], hospitals), /duplicate/);
   assert.throws(() => build(parse(mario), [{ presidentId: "p1", firstName: "Mario", lastName: "Rossi" }]), /già presente/);
-  assert.throws(() => build(parse(mario), [{ firstName: "Altro", email: "MARIO@example.it" }]), /email/);
   assert.throws(() => build(parse(mario, [...mario.slice(0, 4), "999", "mario@example.it"])), /contatti diversi/);
 });
 
@@ -86,14 +85,14 @@ for (const bookType of ["xlsx", "biff8"]) {
   });
 }
 
-function componentFixture({ failSave = false, doctors = [], canImport = true } = {}) {
+function componentFixture({ failSave = false, doctors = [], canImport = true, initialDraft = null, confirmationResults = [] } = {}) {
   const state = [];
   let cursor = 0;
-  const calls = [];
-  const fakeReact = { ...React,
+  const calls = [], confirmations = [];
+  const fakeReact = { ...React, useEffect() {},
     useState(initial) {
       const index = cursor++;
-      if (!(index in state)) state[index] = initial;
+      if (!(index in state)) state[index] = typeof initial === "function" ? initial() : initial;
       return [state[index], (value) => { state[index] = typeof value === "function" ? value(state[index]) : value; }];
     },
     useRef(initial) {
@@ -104,8 +103,13 @@ function componentFixture({ failSave = false, doctors = [], canImport = true } =
   };
   const { DoctorExcelImport } = load("client/templates/DoctorExcelImport.js", (name) => {
     if (name === "react") return fakeReact;
+    if (name.endsWith("useDoctorImportDraft.js")) return { useDoctorImportDraft: () => {
+      const [draft, changeDraft] = fakeReact.useState(initialDraft);
+      return { draft, changeDraft, ready: true, status: "saved", savedAt: new Date().toISOString(), restored: Boolean(initialDraft) };
+    }};
+    if (name.endsWith("ConfirmDialog.js")) return {confirmAction: async (...args) => { confirmations.push(args); return confirmationResults.length ? await confirmationResults.shift() : true; }};
     if (name === "/imports/api/doctorExcelImport.js") return helpers;
-    if (name === "meteor/meteor") return { Meteor: { callAsync: async (...args) => { calls.push(args); if (failSave) throw Error("Errore server"); } } };
+    if (name === "meteor/meteor") return { Meteor: { userId: () => "test-user", callAsync: async (...args) => { calls.push(args); if (failSave) throw Error("Errore server"); } } };
     return require(name);
   });
   function render() {
@@ -120,16 +124,17 @@ function componentFixture({ failSave = false, doctors = [], canImport = true } =
     visit(DoctorExcelImport({ hospitals: [...hospitals, { id: "hidden", presidentId: "other", name: "Privato" }], doctors, presidentId: "p1", canImport, onBack() {} }));
     return { find: (predicate) => nodes.find(predicate), nodes };
   }
-  async function upload(data, columnHeaders = headers) {
+  async function upload(data, columnHeaders = headers, additionalSheets = {}) {
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([columnHeaders, ...data]), "Medici");
+    for (const [name, data] of Object.entries(additionalSheets)) XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([columnHeaders,...data]),name);
     const bytes = XLSX.write(workbook, { type: "buffer", bookType: "xlsx" });
     await render().find((node) => node.props?.id === "doctor-excel-file").props.onChange({ target: { files: [{ name: "medici.xlsx", arrayBuffer: async () => bytes }] } });
   }
-  return { render, upload, calls };
+  return { render, upload, calls, confirmations, snapshot: () => structuredClone(state[0]) };
 }
 
-test("profession conflicts are alerted before import and clear after correction in the grouped preview", async () => {
+test("profession conflicts are alerted and clear after correction without changing Excel row order", async () => {
   const fixture = componentFixture();
   await fixture.upload([
     [...mario, "", "Medico"],
@@ -138,7 +143,7 @@ test("profession conflicts are alerted before import and clear after correction 
   ], [...headers, "Professione"]);
   let view = fixture.render();
   const dataRows = () => fixture.render().nodes.filter((node) => node.type === "tr" && node.key !== null);
-  assert.deepEqual(dataRows().map((node) => node.key), ["2", "4", "3"]);
+  assert.deepEqual(dataRows().map((node) => node.key), ["2", "3", "4"]);
   assert.equal(dataRows().filter((node) => node.props.children[1].at(-1).props.className === "doctor-import-cell-invalid").length, 2);
   assert.ok(dataRows().every((node) => node.props.className === undefined));
   assert.ok(dataRows().every((node) => node.props.children[1][0].props.className === "doctor-import-cell-valid"));
@@ -282,11 +287,11 @@ test("import opens a modal listing every unresolved row and issue, then saves af
 });
 
 test("record validation errors open the problems modal before any server call", async () => {
-  const fixture = componentFixture({ doctors: [{ firstName: "Anna", lastName: "Bianchi", presidentId: "p1", email: mario[5] }] });
-  await fixture.upload([mario]);
+  const fixture = componentFixture();
+  await fixture.upload([mario, [...mario.slice(0, 4), "999", mario[5]]]);
   await fixture.render().find((node) => node.type === "button" && node.props.children === "Importa medici").props.onClick();
   assert.equal(fixture.calls.length, 0);
-  assert.match(JSON.stringify(fixture.render().find((node) => node.type === "dialog")), /associata a un altro medico/);
+  assert.match(JSON.stringify(fixture.render().find((node) => node.type === "dialog")), /contatti diversi/);
 });
 
 test("changing hospital clears an incompatible department", async () => {
@@ -561,7 +566,7 @@ test("view-only users can preview the Excel file but cannot submit an import", a
   assert.equal(fixture.calls.length, 0);
 });
 
-function serverImportFixture(pagePermissions, profile = {}) {
+function serverImportFixture(pagePermissions, profile = {}, existing = []) {
   const source = fs.readFileSync(path.join(__dirname, "..", "server/main.js"), "utf8");
   const start = source.indexOf('  async "hlc.importDoctors"');
   const end = source.indexOf('  async "hlc.applyRecordChanges"', start);
@@ -575,7 +580,7 @@ function serverImportFixture(pagePermissions, profile = {}) {
     requirePageEdit(user, page) { if (!getPagePermission({ ...user.profile }, page).edit) throw Error("Permesso negato"); },
     getActorPresidentId: async () => "p1",
     HospitalsCollection: { find: () => ({ fetchAsync: async () => hospitals }) },
-    DoctorsCollection: { find: () => ({ fetchAsync: async () => [] }), insertAsync: async (record) => inserted.push(record) },
+    DoctorsCollection: { find: () => ({ fetchAsync: async () => existing }), insertAsync: async (record) => inserted.push(record) },
     normalizeImportValue: helpers.normalizeImportValue,
     importProfessionalRoles: helpers.importProfessionalRoles,
     Random: { id: () => `server-id-${++counter}` },
@@ -613,4 +618,173 @@ test("server denies ordinary CAS by default and allows the secretary", async () 
   assert.equal(ordinaryCas.inserted.length, 0);
   const secretary = serverImportFixture(undefined, { isSecretary: true });
   assert.equal(await secretary.run(build(parse(mario))), 1);
+});
+
+test('draft restores corrections, pending editing, removed rows and original workbook without re-upload', async () => {
+  const first=componentFixture();
+  await first.upload([['Rossi','Mario','Ignoto','Cardiologia'],['Bianchi','Anna','Ospedale Maggiore','Chirurgia']]);
+  first.render().find(n=>n.props?.['aria-label']==='Ospedale per la riga 2').props.onChange({target:{value:'h1'}});
+  first.render().find(n=>n.props?.['aria-label']==='Elimina riga Excel 3').props.onClick();
+  first.render().find(n=>n.props?.['aria-label']==='Modifica ospedale per la riga 2').props.onClick();
+  first.render().find(n=>n.props?.id==='doctor-import-edit-value').props.onChange({target:{value:'h2'}});
+  const restored=componentFixture({initialDraft:first.snapshot()});
+  restored.render();
+  const snapshot=restored.snapshot();
+  assert.equal(snapshot.rows.length,1); assert.equal(snapshot.rows[0].hospitalId,'h1');
+  assert.equal(snapshot.rows[0].departmentId,'d1'); assert.equal(snapshot.editing.value,'h2');
+  assert.ok(restored.render().find(n=>n.props?.id==='doctor-import-edit-value'));
+  assert.equal(restored.calls.length,0);
+});
+test('multi-sheet drafts retain per-sheet corrections across switching and page reload', async () => {
+  const first=componentFixture();
+  await first.upload([['Rossi','Mario','Ignoto','Cardiologia']],headers,{Secondo:[['Bianchi','Anna','Ospedale Maggiore','Chirurgia']]});
+  first.render().find(n=>n.props?.['aria-label']==='Ospedale per la riga 2').props.onChange({target:{value:'h1'}});
+  await first.render().find(n=>n.props?.id==='doctor-excel-sheet').props.onChange({target:{value:'Secondo'}});
+  const restored=componentFixture({initialDraft:first.snapshot()}); restored.render();
+  await restored.render().find(n=>n.props?.id==='doctor-excel-sheet').props.onChange({target:{value:'Medici'}});
+  assert.equal(restored.snapshot().rows[0].hospitalId,'h1'); assert.equal(restored.snapshot().rows[0].departmentId,'d1');
+  assert.equal(restored.calls.length,0);
+});
+test('restored drafts revalidate current doctors and departments and remain on failed import', async () => {
+  const first=componentFixture(); await first.upload([mario]);
+  const doctors=[{firstName:'Mario',lastName:'Rossi',presidentId:'p1'}];
+  const restored=componentFixture({initialDraft:first.snapshot(),doctors});
+  await restored.render().find(n=>n.type==='button'&&n.props.children==='Importa medici').props.onClick();
+  assert.equal(restored.calls.length,0); assert.match(JSON.stringify(restored.render().find(n=>n.type==='dialog')),/già presente/);
+  const failed=componentFixture({initialDraft:first.snapshot(),failSave:true});
+  await failed.render().find(n=>n.type==='button'&&n.props.children==='Importa medici').props.onClick();
+  assert.equal(failed.snapshot().rows.length,1);
+  const success=componentFixture({initialDraft:first.snapshot()});
+  await success.render().find(n=>n.type==='button'&&n.props.children==='Importa medici').props.onClick();
+  assert.equal(success.snapshot(),null); assert.equal(success.calls.length,1);
+});
+test('invalid replacement files and cancelling the picker preserve the current draft',async()=>{
+  const first=componentFixture();await first.upload([mario]);
+  const before=first.snapshot();
+  await first.render().find(n=>n.props?.id==='doctor-excel-file').props.onChange({target:{files:[]}});
+  await first.render().find(n=>n.props?.id==='doctor-excel-file').props.onChange({target:{files:[{name:'bad.txt'}]}});
+  assert.deepEqual(first.snapshot(),before);
+});
+
+test('Excel and alphabetical views preserve original row IDs and edit the correct underlying record',async()=>{
+ const fixture=componentFixture();
+ await fixture.upload([
+ ['Zeta','Luca','Ospedale San Carlo','Cardiologia'],
+ ['Bianchi','Anna','Sconosciuto','Chirurgia'],
+ ['Zeta','Andrea','Ospedale San Carlo','Cardiologia'],
+ ['Alfa','Mario','Ospedale Maggiore','Chirurgia'],
+ ]);
+ const rowIds=()=>fixture.render().nodes.filter(n=>n.type==='tr'&&n.key!==null).map(n=>n.key);
+ const order=value=>fixture.render().find(n=>n.props?.id==='doctor-import-order').props.onChange({target:{value}});
+ assert.deepEqual(rowIds(),['2','3','4','5']);order('alphabetical');assert.deepEqual(rowIds(),['5','3','4','2']);
+ fixture.render().find(n=>n.props?.['aria-label']==='Ospedale per la riga 3').props.onChange({target:{value:'h2'}});
+ assert.equal(fixture.snapshot().rows.find(row=>row.rowNumber===3).hospitalId,'h2');
+ assert.equal(fixture.snapshot().rows.find(row=>row.rowNumber===2).hospitalId,'h1');
+ fixture.render().find(n=>n.props?.['aria-label']==='Modifica ospedale per la riga 2').props.onClick();
+ assert.equal(fixture.snapshot().rows[fixture.snapshot().editing.index].firstName,'Luca');
+ fixture.render().find(n=>n.type==='button'&&n.props.children==='Annulla').props.onClick();
+ fixture.render().find(n=>n.props?.['aria-label']==='Elimina riga Excel 5').props.onClick();
+ assert.deepEqual(rowIds(),['3','4','2']);order('file');assert.deepEqual(rowIds(),['2','3','4']);
+ assert.equal(fixture.calls.length,0);
+});
+test('sort choice survives draft recovery and switching sheets; legacy drafts default to Excel order',async()=>{
+ const fixture=componentFixture();await fixture.upload([mario,['Alfa','Anna','Ospedale Maggiore','Chirurgia']],headers,{Altro:[mario]});
+ fixture.render().find(n=>n.props?.id==='doctor-import-order').props.onChange({target:{value:'alphabetical'}});
+ await fixture.render().find(n=>n.props?.id==='doctor-excel-sheet').props.onChange({target:{value:'Altro'}});
+ const restored=componentFixture({initialDraft:fixture.snapshot()});restored.render();
+ assert.equal(restored.render().find(n=>n.props?.id==='doctor-import-order').props.value,'alphabetical');
+ await restored.render().find(n=>n.props?.id==='doctor-excel-sheet').props.onChange({target:{value:'Medici'}});
+ assert.deepEqual(restored.render().nodes.filter(n=>n.type==='tr'&&n.key!==null).map(n=>n.key),['3','2']);
+ const legacy=fixture.snapshot();delete legacy.order;legacy.sheetName='Medici';legacy.rows=[...legacy.sheetRows.Medici].reverse();
+ const older=componentFixture({initialDraft:legacy});
+ assert.deepEqual(older.render().nodes.filter(n=>n.type==='tr'&&n.key!==null).map(n=>n.key),['2','3']);
+});
+test('Italian alphabetical sorting handles accents, spaces and duplicate names without mutating draft rows',()=>{
+ const rows=[{rowNumber:9,lastName:' Rossi ',firstName:'Marco'},{rowNumber:3,lastName:'ROSSI',firstName:'Marco'},{rowNumber:6,lastName:'Èsposito',firstName:'Anna'}];
+ const original=structuredClone(rows);
+ assert.deepEqual(helpers.orderDoctorImportRows(rows,'alphabetical').map(entry=>entry.row.rowNumber),[6,3,9]);
+ assert.deepEqual(helpers.orderDoctorImportRows(rows,'file').map(entry=>entry.row.rowNumber),[3,6,9]);
+ assert.deepEqual(rows,original);
+});
+
+test('a previous draft has an explicit delete button and can be removed only after confirmation',async()=>{
+ const first=componentFixture();await first.upload([mario]);
+ const prior=first.snapshot();
+ const cancelled=componentFixture({initialDraft:prior,confirmationResults:[false]});
+ await cancelled.render().find(n=>n.type==='button'&&n.props.children==='Elimina bozza').props.onClick();
+ assert.deepEqual(cancelled.snapshot(),prior);
+ const accepted=componentFixture({initialDraft:prior,confirmationResults:[true]});
+ await accepted.render().find(n=>n.type==='button'&&n.props.children==='Elimina bozza').props.onClick();
+ assert.equal(accepted.snapshot(),null);assert.equal(accepted.calls.length,0);
+});
+test('replacing a draft warns before reading the new file and cancellation preserves all corrections',async()=>{
+ const fixture=componentFixture({confirmationResults:[false]});await fixture.upload([mario]);
+ const before=fixture.snapshot();let reads=0;
+ const input={value:'new.xlsx',files:[{name:'new.xlsx',arrayBuffer:async()=>{reads++;throw Error('Non deve essere letto');}}]};
+ await fixture.render().find(n=>n.props?.id==='doctor-excel-file').props.onChange({target:input});
+ assert.equal(fixture.confirmations.length,1);
+ assert.match(fixture.confirmations[0][0],/new.xlsx/);assert.match(fixture.confirmations[0][0],/medici.xlsx/);
+ assert.equal(fixture.confirmations[0][1].confirmLabel,'Elimina bozza e carica');
+ assert.equal(reads,0);assert.equal(input.value,'');assert.deepEqual(fixture.snapshot(),before);assert.equal(fixture.calls.length,0);
+});
+test('accepting replacement loads the new Excel and replaces the draft without importing doctors',async()=>{
+ const fixture=componentFixture();await fixture.upload([mario]);assert.equal(fixture.confirmations.length,0);
+ await fixture.upload([['Bianchi','Anna','Ospedale Maggiore','Chirurgia']]);
+ assert.equal(fixture.confirmations.length,1);assert.equal(fixture.snapshot().rows.length,1);
+ assert.equal(fixture.snapshot().rows[0].lastName,'Bianchi');assert.equal(fixture.calls.length,0);
+});
+test('a failed file read after confirmation retains the previous draft for recovery',async()=>{
+ const fixture=componentFixture();await fixture.upload([mario]);const before=fixture.snapshot();
+ await fixture.render().find(n=>n.props?.id==='doctor-excel-file').props.onChange({target:{files:[{name:'unreadable.xlsx',arrayBuffer:async()=>{throw Error('File non accessibile');}}]}});
+ assert.equal(fixture.confirmations.length,1);assert.deepEqual(fixture.snapshot(),before);
+ assert.ok(fixture.render().find(n=>n.props?.role==='alert'&&JSON.stringify(n).includes('File non accessibile')));
+});
+test('concurrent replacement attempts cannot replace or read files behind an open confirmation',async()=>{
+ let answer;const decision=new Promise(resolve=>{answer=resolve;});
+ const fixture=componentFixture({confirmationResults:[decision]});await fixture.upload([mario]);const before=fixture.snapshot();
+ const handler=fixture.render().find(n=>n.props?.id==='doctor-excel-file').props.onChange;let reads=0;
+ const request=handler({target:{files:[{name:'first.xlsx',arrayBuffer:async()=>{reads++;}}]}});
+ await handler({target:{files:[{name:'second.xlsx',arrayBuffer:async()=>{reads++;}}]}});
+ assert.equal(fixture.confirmations.length,1);answer(false);await request;
+ assert.equal(reads,0);assert.deepEqual(fixture.snapshot(),before);
+});
+
+test('shared emails and phone numbers are accepted across different doctors and against the existing directory',()=>{
+ const rows=parse(mario,['Bianchi','Anna','Ospedale Maggiore','Chirurgia',mario[4],mario[5]]);
+ const records=build(rows,[{firstName:'Luca',lastName:'Verdi',presidentId:'p1',email:mario[5],phone:mario[4]}]);
+ assert.equal(records.length,2);assert.ok(records.every(record=>record.email===mario[5]&&record.phone===mario[4]));
+});
+test('one doctor in multiple hospitals retains shared contacts and all department associations',()=>{
+ const records=build(parse(mario,['Rossi','Mario','Ospedale Maggiore','Chirurgia',mario[4],mario[5]]));
+ assert.equal(records.length,1);assert.deepEqual(records[0].departmentIds,['d1','d3']);
+ assert.equal(records[0].email,mario[5]);assert.equal(records[0].phone,mario[4]);
+});
+test('different contact values on the same doctor still require an explicit correction',()=>{
+ for(const field of ['email','phone']){
+  const rows=parse(mario,mario);rows[1][field]=field==='email'?'different@example.invalid':'999';
+  assert.throws(()=>build(rows),/contatti diversi/);
+ }
+});
+test('the actual preview imports a shared email without showing a duplicate-email problem',async()=>{
+ const fixture=componentFixture({doctors:[{firstName:'Anna',lastName:'Bianchi',presidentId:'p1',email:mario[5],phone:mario[4]}]});
+ await fixture.upload([mario]);
+ await fixture.render().find(n=>n.type==='button'&&n.props.children==='Importa medici').props.onClick();
+ assert.equal(fixture.calls.length,1);assert.equal(fixture.calls[0][1][0].email,mario[5]);
+ assert.equal(fixture.render().find(n=>n.type==='dialog'),undefined);
+});
+test('the real server import permits shared contacts within a batch and with existing doctors',async()=>{
+ const shared={firstName:'Luca',lastName:'Verdi',presidentId:'p1',email:mario[5],phone:mario[4]};
+ const fixture=serverImportFixture({'doctors-import':{view:true,edit:true}},{},[shared]);
+ const records=build(parse(mario,['Bianchi','Anna','Ospedale Maggiore','Chirurgia',mario[4],mario[5]]));
+ assert.equal(await fixture.run(records),2);assert.equal(fixture.inserted.length,2);
+ assert.ok(fixture.inserted.every(record=>record.email===mario[5]&&record.phone===mario[4]));
+});
+test('removing contact uniqueness does not bypass duplicate-doctor or organization validation on the server',async()=>{
+ const record=build(parse(mario))[0];
+ const existing=serverImportFixture({'doctors-import':{view:true,edit:true}},{},[record]);
+ await assert.rejects(existing.run([record]),error=>error.error==='duplicate-doctor');assert.equal(existing.inserted.length,0);
+ const repeated=serverImportFixture({'doctors-import':{view:true,edit:true}});
+ await assert.rejects(repeated.run([record,{...record,id:'another-id'}]),error=>error.error==='duplicate-doctor');assert.equal(repeated.inserted.length,0);
+ const outside=serverImportFixture({'doctors-import':{view:true,edit:true}});
+ await assert.rejects(outside.run([{...record,presidentId:'other'}]),error=>error.error==='not-authorized');assert.equal(outside.inserted.length,0);
 });

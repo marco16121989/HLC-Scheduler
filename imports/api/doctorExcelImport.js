@@ -1,5 +1,16 @@
 export const normalizeImportValue = (value) => String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLocaleLowerCase("it-IT").replace(/\s+/g, " ");
 
+export const orderDoctorImportRows = (rows, order = "file") => {
+  const entries = rows.map((row, index) => ({ row, index }));
+  const byExcelRow = (first, second) => first.row.rowNumber - second.row.rowNumber;
+  if (order !== "alphabetical") return entries.sort(byExcelRow);
+  const collator = new Intl.Collator("it-IT", { sensitivity: "base", numeric: true });
+  return entries.sort((first, second) =>
+    collator.compare(normalizeImportValue(first.row.lastName), normalizeImportValue(second.row.lastName)) ||
+    collator.compare(normalizeImportValue(first.row.firstName), normalizeImportValue(second.row.firstName)) ||
+    byExcelRow(first, second));
+};
+
 const similarityText = (value) => {
   const words = normalizeImportValue(value).replace(/[^a-z0-9]+/g, " ").trim().split(/\s+/).filter(Boolean);
   const specificWords = words.filter((word) => !["ospedale", "osp", "reparto", "di", "del", "della", "dell", "dei", "delle"].includes(word));
@@ -155,12 +166,5 @@ export const buildDoctorImportRecords = ({ rows, hospitals, doctors, presidentId
     }
     if (!doctor.departmentIds.includes(row.departmentId)) doctor.departmentIds.push(row.departmentId);
   }
-  const records = [...groups.values()];
-  const emails = new Set(doctors.map((doctor) => normalizeImportValue(doctor.email)).filter(Boolean));
-  for (const doctor of records) {
-    const email = normalizeImportValue(doctor.email);
-    if (email && emails.has(email)) throw new Error(`L’email ${doctor.email} è già associata a un altro medico.`);
-    if (email) emails.add(email);
-  }
-  return records;
+  return [...groups.values()];
 };

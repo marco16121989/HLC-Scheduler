@@ -6,8 +6,8 @@ const swc = require("@swc/core");
 const React = require("react");
 const read = (file) => fs.readFileSync(path.join(__dirname, "..", file), "utf8");
 
-function fixture(initialCasIds, currentUser = null, initialHlc30) {
-  let doctors = [{ id: "d", presidentId: "p", firstName: "Mario", lastName: "Rossi", departmentIds: ["dep"], ...(initialCasIds ? { casIds: initialCasIds } : {}), ...(initialHlc30 ? {hlc30Specializations:initialHlc30} : {}) }];
+function fixture(initialCasIds, currentUser = null, initialHlc30, contacts = {}) {
+  let doctors = [{ id: "d", presidentId: "p", firstName: "Mario", lastName: "Rossi", departmentIds: ["dep"], ...(initialCasIds ? { casIds: initialCasIds } : {}), ...(initialHlc30 ? {hlc30Specializations:initialHlc30} : {}), ...contacts.primary }, ...(contacts.others || [])];
   const users = [
     { id: "p", role: "Presidente", username: "Presidente" },
     { id: "c1", role: "CAS", presidentId: "p", username: "Anna" },
@@ -144,4 +144,19 @@ test('both doctor write endpoints enforce Hlc-30 field protection and validate b
   assert.equal(validated,1);assert.equal(stored.firstName,'Dopo');assert.deepEqual(Array.from(stored.hlc30Specializations),secretary?['Altro']:['Oncologia']);
   if(secretary){const previous=writes;await assert.rejects(run({id:'d',presidentId:'p',hlc30Specializations:['Inventato']}));assert.equal(writes,previous);}
  }
+});
+
+test('an imported shared email can be retained when updating other doctor details',()=>{
+ const email='segreteria@example.invalid';
+ const view=fixture(undefined,null,undefined,{primary:{email,phone:'000123'},others:[{id:'another',presidentId:'p',firstName:'Anna',lastName:'Bianchi',departmentIds:['dep'],email,phone:'000123'}]});
+ view.edit();view.render().find(n=>n.props?.id==='doctor-notes').props.onChange({target:{value:'Nota aggiornata'}});view.save();
+ assert.equal(view.records()[0].notes,'Nota aggiornata');assert.equal(view.records()[0].email,email);
+ assert.equal(view.records()[1].email,email);
+});
+test('the existing manual-entry validation still rejects changing an email to another occupied address',()=>{
+ const original='original@example.invalid',shared='segreteria@example.invalid';
+ const view=fixture(undefined,null,undefined,{primary:{email:original},others:[{id:'another',presidentId:'p',firstName:'Anna',lastName:'Bianchi',departmentIds:['dep'],email:shared}]});
+ view.edit();view.render().find(n=>n.props?.id==='doctor-email').props.onChange({target:{value:shared}});view.save();
+ assert.equal(view.records()[0].email,original);
+ assert.ok(view.render().some(n=>n.props?.role==='alert'&&JSON.stringify(n).includes('associata a un altro medico')));
 });

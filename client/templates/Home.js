@@ -781,7 +781,7 @@ export const Home = ({
         ) : activeView === "departments-import" && presidentId && canViewPage("departments") ? (
           <DepartmentExcelImport key={presidentId} departments={departments} presidentId={presidentId} canImport={canEditPage("departments")} onBack={() => openView("departments")} />
         ) : activeView === "doctors-import" && presidentId && canViewPage("doctors-import") ? (
-          <DoctorExcelImport key={presidentId} hospitals={hospitals} doctors={doctors} presidentId={presidentId} canImport={canEditPage("doctors-import")} onBack={() => openView("doctors")} />
+          <DoctorExcelImport key={`${user.id}:${presidentId}`} userId={user.id} hospitals={hospitals} doctors={doctors} presidentId={presidentId} canImport={canEditPage("doctors-import")} onBack={() => openView("doctors")} />
         ) : activeView === "doctors" && presidentId && canViewPage("doctors") ? (
           <Doctors
             users={users}

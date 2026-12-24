@@ -2332,7 +2332,6 @@ registerHlcMethods(patientDeviceMethods({
     const existing = await DoctorsCollection.find({ presidentId }).fetchAsync();
     const nameKey = (record) => JSON.stringify([normalizeImportValue(record.firstName), normalizeImportValue(record.lastName)]);
     const names = new Set(existing.map(nameKey));
-    const emails = new Set(existing.map((record) => normalizeImportValue(record.email)).filter(Boolean));
     const prepared = records.map((record) => {
       check(record, { id: String, firstName: String, lastName: String, phone: String, email: String, departmentIds: [String], presidentId: String, doctorType: String, professionalRole: String, notes: String, officeInstructions: String });
       if (record.presidentId !== presidentId) throw new Meteor.Error("not-authorized", "Dati fuori dalla tua organizzazione.");
@@ -2340,11 +2339,8 @@ registerHlcMethods(patientDeviceMethods({
         throw new Meteor.Error("invalid-record", "Dati del medico o reparti non validi.");
       }
       const name = nameKey(record);
-      const email = normalizeImportValue(record.email);
       if (names.has(name)) throw new Meteor.Error("duplicate-doctor", "Medico già presente.");
-      if (email && emails.has(email)) throw new Meteor.Error("duplicate-email", "Email già associata a un medico.");
       names.add(name);
-      if (email) emails.add(email);
       return cleanRecord({ ...record, id: Random.id() });
     });
     for (const record of prepared) await DoctorsCollection.insertAsync(record);

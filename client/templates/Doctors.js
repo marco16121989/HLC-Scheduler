@@ -251,7 +251,9 @@ export const Doctors = ({
         doctor.id !== editingId,
     );
 
-    if (emailExists) {
+    const savedDoctor = doctors.find((doctor) => doctor.id === editingId);
+    const keepsSavedEmail = savedDoctor && (savedDoctor.email || "").trim().toLowerCase() === normalizedEmail;
+    if (emailExists && !keepsSavedEmail) {
       setError("L'email e gia associata a un altro medico.");
       return;
     }

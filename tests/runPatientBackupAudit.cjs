@@ -25,3 +25,6 @@ require('./passwordVisibility.cjs');
 require('./crossDeviceStartup.cjs');
 
 require('./ministryServants.cjs');
+
+require('./doctorExcelImport.cjs');
+require('./doctorImportDraft.cjs');
