@@ -61,6 +61,19 @@ caricare publication o completare il login senza il recupero del passaggio;
 le publication attive vengono chiuse. Le modifiche e cancellazioni del gruppo
 non possono sovrascrivere account coinvolti nel cambio.
 
+Il marcatore persistente `lastPresidentChangeId` viene scritto anche nel percorso
+con transazione. Per gli account coinvolti, i metodi e le nuove publication
+verificano che il token della connessione sia ancora presente nel database;
+le sessioni revocate vengono respinte senza attendere il polling degli observer.
+Le publication attive si fermano anche quando rilevano il marcatore persistente,
+qualora non abbiano osservato quello temporaneo. La verifica del token usa
+l'implementazione Accounts della versione Meteor installata ed è coperta da
+prove DDP con login reali.
+
+La sincronizzazione generica utenti non può promuovere un account esistente a
+Presidente. Questo impedisce a una vecchia finestra dell'Admin di ripristinare
+il ruolo del presidente uscente dopo il passaggio.
+
 Un'interruzione lascia il piano persistente. Il server lo riprende all'avvio,
 ogni 15 secondi e prima di consentire nuovamente l'accesso a un account bloccato.
 Dopo l'avvio della fase di applicazione completa lo stesso piano; non promette
@@ -105,3 +118,6 @@ dopo una modifica di ruolo, con le variabili
 `HLC_HANDOVER_TEST_STANDALONE_URI` e `HLC_HANDOVER_TEST_STANDALONE_DIR`.
 `presidentHandoverStandalone.cjs` copre anche interruzioni prima e dopo ciascuna
 scrittura, concorrenza, ripetizioni e preservazione delle credenziali.
+
+Per il dettaglio delle prove aggiuntive, dei limiti e della riproduzione vedere
+[verifica-cambio-presidente.md](verifica-cambio-presidente.md).

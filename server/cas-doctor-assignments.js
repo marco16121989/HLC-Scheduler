@@ -1,6 +1,7 @@
+import { casAssignments, casDoctorChanges, departmentIdsForCas } from '../imports/api/casDepartmentDoctors.js';
 // L'associazione viene invocata esplicitamente dopo la conferma nel salvataggio del CAS.
 export function createCasDoctorAssignmentMethod({ Meteor, check, requireUser, getPagePermission, getActorPresidentId, HospitalsCollection, DoctorsCollection }) {
-  return async function assignDoctorsFromCasDepartments(casUserId) {
+  return async function assignDoctorsFromCasDepartments(casUserId, synchronization) {
     requireUser(this);
     check(casUserId, String);
     const actor = await Meteor.users.findOneAsync(this.userId);
@@ -20,6 +21,22 @@ export function createCasDoctorAssignmentMethod({ Meteor, check, requireUser, ge
     const assignments = Array.isArray(profile.hospitalAssignments) ? profile.hospitalAssignments
       : profile.hospitalId ? [{ hospitalId: profile.hospitalId, departmentIds: profile.departmentId ? [profile.departmentId] : [] }] : [];
     const hospitals = await HospitalsCollection.find({ presidentId }, { fields: { departments: 1 } }).fetchAsync();
+    if (synchronization !== undefined) {
+      check(synchronization, { previousAssignments: [Object], expectedAssignments: [Object] });
+      for (const row of [...synchronization.previousAssignments, ...synchronization.expectedAssignments]) { check(row.hospitalId, String); check(row.departmentIds, [String]); }
+      if (member.presidentHandover) throw new Meteor.Error('president-change-pending', 'Il passaggio di presidenza è in corso. Riprova tra qualche secondo.');
+      if (JSON.stringify(casAssignments(assignments)) !== JSON.stringify(casAssignments(synchronization.expectedAssignments))) throw new Meteor.Error('assignments-changed', 'I reparti sono cambiati. Riapri la scheda e conferma nuovamente l’aggiornamento dei medici.');
+      const doctors = await DoctorsCollection.find({ presidentId }, { fields: { departmentIds: 1, casIds: 1 } }).fetchAsync();
+      const changes = casDoctorChanges({ casId: casUserId, previous: synchronization.previousAssignments, next: assignments, hospitals, doctors });
+      const nextDepartments = departmentIdsForCas(assignments, hospitals);
+      if (changes.add.length) {
+        const selector = { presidentId, _id: { $in: changes.add }, departmentIds: { $in: nextDepartments } };
+        await DoctorsCollection.updateAsync({ ...selector, casIds: null }, { $set: { casIds: [] } }, { multi: true });
+        await DoctorsCollection.updateAsync(selector, { $addToSet: { casIds: casUserId } }, { multi: true });
+      }
+      if (changes.remove.length) await DoctorsCollection.updateAsync({ presidentId, _id: { $in: changes.remove }, departmentIds: { $nin: nextDepartments } }, { $pull: { casIds: casUserId } }, { multi: true });
+      return true;
+    }
     const selectedDepartments = new Set();
     for (const assignment of assignments) {
       check(assignment.hospitalId, String);

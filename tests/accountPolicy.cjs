@@ -40,8 +40,25 @@ function fixture({ initial = true, required = false, role = 'CAS', failPassword 
   };
   const policy = createAccountPolicy({ Meteor, Accounts, recoverPresidentHandover }); policy.register();
   const context = { userId: 'u', onStop: fn => { onStop = fn; }, stop: () => { onStop?.(); } };
-  return { policy, user, updates, passwords, methods, hooks, context, get observed() { return observed; }, get stopped() { return stopped; } };
+  return { policy, user, updates, passwords, methods, hooks, context, Meteor, Accounts, get observed() { return observed; }, get stopped() { return stopped; } };
 }
+
+test('president handover: revoked sessions cannot acquire the new role and a fresh authenticated token remains valid', async () => {
+  const f = fixture({ initial: false }); f.user.lastPresidentChangeId = 'completed'; f.user.profile.role = 'Presidente';
+  let closed = 0, executions = 0;
+  f.Accounts._getLoginToken = id => id === 'fresh' ? 'fresh-token' : 'revoked-token';
+  f.Meteor.users.findOneAsync = async selector => typeof selector === 'string' ? structuredClone(f.user) :
+    selector._id === 'u' && selector['services.resume.loginTokens.hashedToken'] === 'fresh-token' ? { _id: 'u' } : null;
+  const method = f.policy.guardMethods({ role() { executions++; return 'Presidente'; } }).role;
+  await assert.rejects(method.call({ userId: 'u', connection: { id: 'old', close() { closed++; } } }), error => error.error === 'session-expired');
+  assert.equal(closed, 1); assert.equal(executions, 0);
+  assert.equal(await method.call({ userId: 'u', connection: { id: 'fresh' } }), 'Presidente'); assert.equal(executions, 1);
+});
+
+test('president handover: an active publication stops on the persisted change ID even when the transient freeze was not observed', async () => {
+  const f = fixture({ initial: false }); await f.policy.guardPublication(() => true).call(f.context);
+  f.observed.changed('u', { lastPresidentChangeId: 'completed-between-polls' }); assert.equal(f.stopped, true);
+});
 
 test('president handover: frozen accounts cannot run methods, publish, log in or change the initial password before recovery', async () => {
   const f = fixture({ initial: false }); f.user.presidentHandover = 'pending';

@@ -114,3 +114,10 @@ test('user creation returns the real account ID for an explicitly confirmed foll
 
 
 test('promoted President creates CAS accounts within the existing organization instead of their personal account ID',async()=>{const f=fixture(null,null,{role:'Presidente',presidentId:'organization'});await f.run('Nuovo CAS','1234',{role:'CAS',presidentId:'organization'});assert.equal(f.created[0].profile.presidentId,'organization');});
+
+test('a stale Admin form cannot restore the former President role through generic user synchronization', async () => {
+  const account = { _id: 'client-id', username: 'Former President', lastPresidentChangeId: 'previous-command', profile: { role: 'CAS', presidentId: 'original-organization' } };
+  const view = fixture(null, account, { role: 'Admin' });
+  await assert.rejects(view.run('Former President', '', { role: 'Presidente', presidentId: 'original-organization' }), error => error.error === 'president-handover-required');
+  assert.equal(view.writes.length, 0); assert.equal(view.created.length, 0);
+});

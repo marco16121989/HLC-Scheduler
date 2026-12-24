@@ -9,6 +9,7 @@ require('./casProfileFields.cjs');
 require('./doctorAssignments.cjs');
 require('./presidentHandover.cjs');
 require('./presidentHandoverStandalone.cjs');
+require('./presidentHandoverAudit.cjs');
 require('./presidentHandoverDialog.cjs');
 (async()=>{
   for(const name of ['patientPrivacy','patientFollowUp','activityReports','patientPhoneContacts','gvpPatientPhones','patientTransferRecovery',

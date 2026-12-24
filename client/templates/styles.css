@@ -4937,6 +4937,15 @@ details[open] > .admin-collapse-summary .admin-collapse-arrow { transform: rotat
 .confirm-dialog p { margin: 0 auto 1.4rem; max-width: 350px; color: var(--bs-secondary-color); font-size: .92rem; line-height: 1.5; }
 .confirm-dialog-actions { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
 .confirm-dialog-actions .btn { min-height: 43px; font-weight: 700; }
+.confirm-dialog-detailed { width: min(760px,100%); max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem); overflow-y: auto; }
+.confirm-dialog-detailed > p { max-width: 640px; }
+.confirm-dialog-details { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem; margin-bottom: 1.4rem; text-align: left; }
+.confirm-dialog-details > section { min-width: 0; padding: 1rem; border: 1px solid var(--bs-border-color); border-radius: 10px; }
+.confirm-dialog-details h3 { font-size: .95rem; font-weight: 700; }
+.confirm-dialog-details ul { margin: 0; padding-left: 1.2rem; max-height: 14rem; overflow-y: auto; overflow-wrap: anywhere; }
+.confirm-dialog-details li + li { margin-top: .5rem; }
+.confirm-dialog-details p { margin: 0; }
+@media (max-width: 575.98px) { .confirm-dialog-details { grid-template-columns: 1fr; } }
 @keyframes confirm-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes confirm-dialog-in { from { opacity: 0; transform: translateY(12px) scale(.97); } to { opacity: 1; transform: none; } }
 @media (max-width: 575.98px) { .confirm-dialog-backdrop { place-items: center; padding-inline: .65rem; } .confirm-dialog { padding: 1.5rem 1rem 1rem; border-radius: 16px; } }

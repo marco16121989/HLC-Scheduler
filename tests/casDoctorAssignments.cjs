@@ -6,11 +6,33 @@ const swc = require('@swc/core');
 const React = require('react');
 const root = path.join(__dirname, '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
-const { createCasDoctorAssignmentMethod } = new Function(read('server/cas-doctor-assignments.js').replace(/^export /gm, '') + ';return {createCasDoctorAssignmentMethod};')();
+const { createCasDoctorAssignmentMethod } = require('../server/cas-doctor-assignments.js');
 const { createCasPresidentDetailsMethod } = new Function(read('server/cas-president-details.js').replace(/^export /gm, '') + ';return {createCasPresidentDetailsMethod};')();
 const { getPagePermission } = new Function(read('imports/constants/pagePermissions.js').replace(/^export /gm, '') + ';return {getPagePermission};')();
 const { createMinistryServantPolicy } = new Function(read('server/ministry-servants.js').replace(/^export /gm, '') + ';return {createMinistryServantPolicy};')();
 const selected = [{ hospitalId: 'h1', departmentIds: ['d1'] }];
+
+test('confirmed synchronization removes only links from removed departments, retains shared-department doctors and other CAS', async () => {
+  const next = [{ hospitalId: 'h1', departmentIds: ['d2'] }], f = serverFixture({ assignments: next });
+  f.doctors[0].casIds = ['existing', 'c']; f.doctors[1].casIds = ['c']; f.doctors[4].casIds = ['c']; f.doctors[5].casIds = ['c'];
+  await f.run('c', 'p', { previousAssignments: selected, expectedAssignments: next });
+  assert.deepEqual(f.doctors[0].casIds, ['existing']); assert.deepEqual(f.doctors[1].casIds, ['c']);
+  assert.deepEqual(f.doctors[3].casIds, ['existing', 'c']);
+  assert.deepEqual(f.doctors[4].casIds, ['c']); assert.deepEqual(f.doctors[5].casIds, ['c']);
+  assert.ok(f.writes.every(write => write.query.presidentId === 'p'));
+});
+
+test('removing all departments can clear the former department links without deleting doctors', async () => {
+  const f = serverFixture({ assignments: [] }); f.doctors[0].casIds = ['c', 'other'];
+  const before = f.doctors.length;
+  await f.run('c', 'p', { previousAssignments: selected, expectedAssignments: [] });
+  assert.deepEqual(f.doctors[0].casIds, ['other']); assert.equal(f.doctors.length, before);
+});
+
+test('a concurrent department edit rejects an outdated confirmation before changing doctors', async () => {
+  const f = serverFixture(); await assert.rejects(f.run('c', 'p', { previousAssignments: selected, expectedAssignments: [] }), error => error.error === 'assignments-changed');
+  assert.equal(f.writes.length, 0);
+});
 const hospitals = [
   { _id: 'h1', id: 'h1', presidentId: 'p', name: 'Ospedale Uno', departments: [{ id: 'd1', name: 'Cardiologia' }, { id: 'd2', name: 'Chirurgia' }] },
   { _id: 'h2', id: 'h2', presidentId: 'p', name: 'Ospedale Due', departments: [{ id: 'd3', name: 'Cardiologia' }] },
@@ -22,6 +44,7 @@ function matches(record, query) {
     const actual = key.split('.').reduce((result, part) => result?.[part], record);
     if (value === null) return actual == null;
     if (value && typeof value === 'object' && '$in' in value) return (Array.isArray(actual) ? actual : [actual]).some(item => value.$in.includes(item));
+    if (value && typeof value === 'object' && '$nin' in value) return !(Array.isArray(actual) ? actual : [actual]).some(item => value.$nin.includes(item));
     return actual === value;
   });
 }
@@ -42,15 +65,16 @@ function serverFixture({ actor = { _id: 'p', profile: { role: 'Presidente' } }, 
   const method = createCasDoctorAssignmentMethod({ Meteor, check() {}, requireUser(context) { if (!context.userId) throw new Meteor.Error('not-authorized'); },
     getPagePermission, getActorPresidentId: async user => user.profile.role === 'Presidente' ? user._id : user.profile.presidentId || user.profile.associationId,
     HospitalsCollection: { find: query => ({ fetchAsync: async () => hospitals.filter(item => matches(item, query)) }) },
-    DoctorsCollection: { updateAsync: async (query, update, options) => {
+    DoctorsCollection: { find: query => ({ fetchAsync: async () => structuredClone(doctors.filter(item => matches(item, query))) }), updateAsync: async (query, update, options) => {
       writes.push({ query, update, options });
       for (const doctor of doctors.filter(item => matches(item, query))) {
         if (update.$set) Object.assign(doctor, structuredClone(update.$set));
         if (update.$addToSet && !doctor.casIds.includes(update.$addToSet.casIds)) doctor.casIds.push(update.$addToSet.casIds);
+        if (update.$pull) doctor.casIds = doctor.casIds.filter(id => id !== update.$pull.casIds);
       }
     } },
   });
-  return { doctors, writes, target, Meteor, run: (id = 'c', userId = actor?._id) => method.call({ userId }, id) };
+  return { doctors, writes, target, Meteor, run: (id = 'c', userId = actor?._id, sync) => method.call({ userId }, id, sync) };
 }
 test('confirmed assignment adds CAS only to doctors in saved hospital departments, retaining existing links and other data', async () => {
   const f = serverFixture(), before = structuredClone(f.doctors);
@@ -123,7 +147,7 @@ test('SM RPC guard grants the new operation only with CAS editing permission', a
   }
 });
 
-function uiFixture({ choice = true, role = 'CAS', assignments = selected, creating = false, president = {}, manager = null } = {}) {
+function uiFixture({ choice = true, role = 'CAS', assignments = selected, creating = false, president = {}, manager = null, doctors = [] } = {}) {
   let users = [{ id: 'p', role: 'Presidente', username: 'Presidente', ...president },
     ...creating ? [] : [{ id: 'c', role, username: 'Member', presidentId: 'p', hospitalAssignments: structuredClone(assignments) }]];
   const state = [], events = [], confirmations = [];
@@ -166,7 +190,7 @@ function uiFixture({ choice = true, role = 'CAS', assignments = selected, creati
       if (!node || typeof node !== 'object') return;
       nodes.push(node); visit(node.props?.children);
     }
-    visit(Users({ users, manager: manager || users[0], managedRole: role, hospitals,
+    visit(Users({ users, manager: manager || users[0], managedRole: role, hospitals, doctors,
       setUsers: async update => {
         events.push('save'); if (saveFails) throw new Error('Salvataggio fallito');
         const next = update(users), added = next.find(item => !users.some(old => old.id === item.id));
@@ -193,33 +217,47 @@ function uiFixture({ choice = true, role = 'CAS', assignments = selected, creati
 test('CAS editor asks before saving and links doctors only after Yes and successful user save', async () => {
   const f = uiFixture(); f.edit(); f.change('firstName', 'Anna'); await f.submit();
   assert.equal(f.confirmations.length, 1);
-  assert.equal(f.confirmations[0].options.confirmLabel, 'Sì, associa i medici');
+  assert.equal(f.confirmations[0].options.confirmLabel, 'Sì, aggiorna i medici');
   assert.equal(f.confirmations[0].options.cancelLabel, 'No, salva solo i reparti');
-  assert.deepEqual(f.events, ['confirm', ['hlc.updateCasHospitalAssignments', 'c', selected], 'save', ['hlc.assignDoctorsFromCasDepartments', 'c']]);
+  assert.deepEqual(f.events, ['confirm', ['hlc.updateCasHospitalAssignments', 'c', selected], 'save', ['hlc.assignDoctorsFromCasDepartments', 'c', { previousAssignments: selected, expectedAssignments: selected }]]);
   assert.equal(f.users[1].firstName, 'Anna');
+});
+
+test('CAS confirmation names the member and the individual doctors on both sides of the department change', async () => {
+  const f = uiFixture({ choice: false, doctors: [
+    { id: 'add', presidentId: 'p', firstName: 'Mario', lastName: 'Rossi', departmentIds: ['d2'], casIds: [] },
+    { id: 'remove', presidentId: 'p', firstName: 'Anna', lastName: 'Verdi', departmentIds: ['d1'], casIds: ['c'] },
+  ] });
+  f.edit();
+  for (const id of ['d1', 'd2']) f.render().find(node => node.type === 'label' && node.key === id).props.children[0].props.onChange();
+  await f.submit(); const dialog = f.confirmations[0];
+  assert.equal(dialog.message, '');
+  assert.deepEqual(dialog.options.details[0].items, ['Rossi Mario → CAS Member']);
+  assert.deepEqual(dialog.options.details[1].items, ['Verdi Anna → CAS Member']);
+  assert.ok(!f.events.some(event => Array.isArray(event) && event[0] === 'hlc.assignDoctorsFromCasDepartments'));
 });
 test('No saves CAS profile and departments without linking doctors', async () => {
   const f = uiFixture({ choice: false }); f.edit(); await f.submit();
   assert.deepEqual(f.events, ['confirm', ['hlc.updateCasHospitalAssignments', 'c', selected], 'save']);
   assert.deepEqual(f.users[1].hospitalAssignments, selected);
 });
-test('empty CAS departments, GVP and SM profiles never trigger the association prompt', async () => {
+test('CAS always requests confirmation, including empty departments; GVP and SM do not', async () => {
   for (const options of [{ assignments: [] }, { role: 'GVP' }, { role: 'SM' }]) {
     const f = uiFixture(options); f.edit();
     assert.equal(f.field('user-username').props.readOnly, true);
     assert.equal(f.field('user-username').props.onChange, undefined);
     await f.submit();
-    assert.equal(f.confirmations.length, 0); assert.ok(f.events.includes('save'));
-    assert.ok(!f.events.some(event => Array.isArray(event) && event[0] === 'hlc.assignDoctorsFromCasDepartments'));
+    assert.equal(f.confirmations.length, options.role ? 0 : 1); assert.ok(f.events.includes('save'));
+    assert.equal(f.events.some(event => Array.isArray(event) && event[0] === 'hlc.assignDoctorsFromCasDepartments'), !options.role);
   }
 });
-test('whole-hospital confirmation explicitly explains that all its departments will be included', async () => {
+test('whole-hospital selection still requests confirmation without the removed introductory text', async () => {
   const f = uiFixture({ assignments: [{ hospitalId: 'h1', departmentIds: [] }] }); f.edit(); await f.submit();
-  assert.match(f.confirmations[0].message, /tutti i reparti/);
+  assert.equal(f.confirmations.length, 1); assert.equal(f.confirmations[0].message, '');
 });
 test('new CAS uses the actual server-created ID instead of the temporary client UUID', async () => {
   const f = uiFixture({ creating: true }); f.prepareNew(); await f.submit();
-  assert.deepEqual(f.events.at(-1), ['hlc.assignDoctorsFromCasDepartments', 'real-cas']);
+  assert.deepEqual(f.events.at(-1), ['hlc.assignDoctorsFromCasDepartments', 'real-cas', { previousAssignments: [], expectedAssignments: selected }]);
   assert.equal(f.users.filter(user => user.role === 'CAS').length, 1);
 });
 test('user save failure prevents doctor assignment and keeps edited fields for retry', async () => {
@@ -234,7 +272,7 @@ test('linking failure after account creation reports the saved user and retries 
   assert.equal(f.field('user-username').props.readOnly, true);
   assert.equal(f.field('user-password').props.value, '');
   f.failLink(false); await f.submit();
-  assert.deepEqual(f.events.at(-1), ['hlc.assignDoctorsFromCasDepartments', 'real-cas']);
+  assert.deepEqual(f.events.at(-1), ['hlc.assignDoctorsFromCasDepartments', 'real-cas', { previousAssignments: selected, expectedAssignments: selected }]);
   assert.equal(f.users.filter(user => user.role === 'CAS').length, 1);
 });
 test('double submit while awaiting confirmation creates a single save and association operation', async () => {
@@ -279,7 +317,7 @@ test('President association uses their actual account ID after saving; profile f
   assert.ok(!f.events.some(event => Array.isArray(event) && event[0] === 'hlc.assignDoctorsFromCasDepartments'));
   assert.equal(f.field('user-firstName').props.value, 'Marco');
   f.failSave(false); await f.submit();
-  assert.deepEqual(f.events.at(-1), ['hlc.assignDoctorsFromCasDepartments', 'p']);
+  assert.deepEqual(f.events.at(-1), ['hlc.assignDoctorsFromCasDepartments', 'p', { previousAssignments: selected, expectedAssignments: selected }]);
   assert.ok(!f.events.includes('save'));
 });
 

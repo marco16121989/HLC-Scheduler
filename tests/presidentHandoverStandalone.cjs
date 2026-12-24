@@ -198,3 +198,5 @@ test('partial unfreezing never reapplies role changes or overwrites later profil
   f.hook(async () => {}); await f.service().recoverPending(); completed(f);
   assert.equal(f.data.users.find(user => user._id === 'p').profile.firstName, 'Modificato dopo il cambio');
 });
+
+module.exports = { fixture, completed };

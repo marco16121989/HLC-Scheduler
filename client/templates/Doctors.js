@@ -5,6 +5,7 @@ import { confirmAction } from "./ConfirmDialog.js";
 import { PaginationControls, usePagination } from "./Pagination.js";
 import { DoctorContactSearch } from "./DoctorContactSearch.js";
 import { formatCasUserLabel } from "./CasRoleBadge.js";
+import { doctorCasDepartmentChanges } from '../../imports/api/casDepartmentDoctors.js';
 
 const doctorTypes = [
   "Consulente",
@@ -98,6 +99,7 @@ export const Doctors = ({
   const [hlc30Specializations,setHlc30Specializations]=useState([]);
   const canEditHlc30=canManageDoctorHlc30(currentUser);
   const [casIds, setCasIds] = useState([]);
+  const confirmingCasLinks = useRef(false);
   const [selectedHospitalIds, setSelectedHospitalIds] = useState([]);
   const [editingId, setEditingId] = useState(null);
   const [error, setError] = useState("");
@@ -216,7 +218,8 @@ export const Doctors = ({
     setModalOpen(true);
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
+    if (confirmingCasLinks.current) { event.preventDefault(); return; }
     event.preventDefault();
     const normalizedFirstName = firstName.trim();
     const normalizedLastName = lastName.trim();
@@ -283,6 +286,45 @@ export const Doctors = ({
       casIds: [...new Set(casIds)],
     };
 
+    const previousCasIds = savedDoctor?.casIds || [];
+    const doctorName = `${normalizedLastName} ${normalizedFirstName}`;
+    const links = ids => ids.map(id => {
+        const member = users.find(user => user.id === id);
+        const name = [member?.lastName, member?.firstName].filter(Boolean).join(' ').trim() || member?.username || 'Membro CAS';
+        return `${doctorName} → CAS ${name}`;
+      });
+    let departmentLinksConfirmed = false;
+    const previousDepartments = savedDoctor?.departmentIds || [];
+    const departmentsChanged = JSON.stringify([...previousDepartments].sort()) !== JSON.stringify([...validDepartmentIds].sort());
+    if (departmentsChanged) {
+      const adjustment = doctorCasDepartmentChanges({ previousDepartments, nextDepartments: validDepartmentIds, previousCasIds,
+        selectedCasIds: doctorData.casIds, members: availableCasUsers, hospitals: visibleHospitals });
+      if (savedDoctor || adjustment.add.length || adjustment.remove.length) {
+        const proposed = [...new Set([...doctorData.casIds.filter(id => !adjustment.remove.includes(id)), ...adjustment.add])];
+        confirmingCasLinks.current = true;
+        try {
+          departmentLinksConfirmed = await confirmAction(`Hai modificato i reparti del medico ${doctorName}. Vuoi adeguare anche i collegamenti con i membri CAS?`, {
+            title: 'Adegua i collegamenti CAS ai reparti', confirmLabel: 'Sì, adegua e salva', cancelLabel: 'No, salva solo le modifiche inserite', tone: 'primary',
+            details: [
+              { title: 'Collegamenti da aggiungere', items: links(proposed.filter(id => !previousCasIds.includes(id))) },
+              { title: 'Collegamenti da rimuovere', items: links(previousCasIds.filter(id => !proposed.includes(id))) },
+            ],
+          });
+          if (departmentLinksConfirmed) doctorData.casIds = proposed;
+        } finally { confirmingCasLinks.current = false; }
+      }
+    }
+    const addedCas = doctorData.casIds.filter(id => !previousCasIds.includes(id));
+    const removedCas = previousCasIds.filter(id => !doctorData.casIds.includes(id));
+    if (!departmentLinksConfirmed && (addedCas.length || removedCas.length)) {
+      confirmingCasLinks.current = true;
+      try {
+        if (!await confirmAction(`Confermi le modifiche ai membri CAS associati al medico ${doctorName}?`, {
+          title: 'Conferma collegamenti medico e CAS', confirmLabel: 'Sì, salva i collegamenti', cancelLabel: 'Annulla', tone: 'primary',
+          details: [{ title: 'Collegamenti da aggiungere', items: links(addedCas) }, { title: 'Collegamenti da rimuovere', items: links(removedCas) }],
+        })) return;
+      } finally { confirmingCasLinks.current = false; }
+    }
     if (isEditing) {
       setDoctors((current) =>
         current.map((doctor) =>
@@ -671,19 +713,7 @@ export const Doctors = ({
                       />
                     </div>
 
-                    {canEditHlc30 && <fieldset className="doctor-departments-fieldset mt-3">
-                      <legend className="form-label">Associazione reparto per Hlc-30</legend>
-                      <p className="form-text mt-0">Seleziona uno o più reparti del report annuale. Il medico viene conteggiato una volta per ogni reparto selezionato. Senza associazioni non viene conteggiato nel modulo Hlc-30.</p>
-                      <div className="row g-2">
-                        {SPECIALIZATION_COLUMNS.map((column,index)=><div className="col-md-6" key={index}>
-                          {column.map(name=><label className="form-check mb-2" key={name}>
-                            <input className="form-check-input" type="checkbox" checked={hlc30Specializations.includes(name)}
-                              onChange={event=>setHlc30Specializations(current=>event.target.checked?[...new Set([...current,name])]:current.filter(value=>value!==name))} />
-                            <span className="form-check-label">{name}</span>
-                          </label>)}
-                        </div>)}
-                      </div>
-                    </fieldset>}
+
                     <fieldset className="doctor-departments-fieldset mt-3">
                       <legend className="form-label">Ospedali e reparti</legend>
                       {visibleHospitals.length === 0 ? (
@@ -714,6 +744,19 @@ export const Doctors = ({
                         </div>
                       )}
                     </fieldset>
+                    {canEditHlc30 && <fieldset className="doctor-departments-fieldset mt-3">
+                      <legend className="form-label">Associazione reparto per Hlc-30</legend>
+                      <p className="form-text mt-0">Seleziona uno o più reparti del report annuale. Il medico viene conteggiato una volta per ogni reparto selezionato. Senza associazioni non viene conteggiato nel modulo Hlc-30.</p>
+                      <div className="row g-2">
+                        {SPECIALIZATION_COLUMNS.map((column,index)=><div className="col-md-6" key={index}>
+                          {column.map(name=><label className="form-check mb-2" key={name}>
+                            <input className="form-check-input" type="checkbox" checked={hlc30Specializations.includes(name)}
+                              onChange={event=>setHlc30Specializations(current=>event.target.checked?[...new Set([...current,name])]:current.filter(value=>value!==name))} />
+                            <span className="form-check-label">{name}</span>
+                          </label>)}
+                        </div>)}
+                      </div>
+                    </fieldset>}
                     </fieldset>
                   </div>
 

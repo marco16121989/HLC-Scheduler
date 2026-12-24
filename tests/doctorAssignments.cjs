@@ -15,7 +15,9 @@ function fixture(initialCasIds, currentUser = null, initialHlc30, contacts = {})
     { id: "foreign", role: "CAS", presidentId: "other", username: "Esterno" },
     { id: "g", role: "GVP", presidentId: "p", username: "GVP" },
   ];
-  const state = [];
+  for (const patch of contacts.members || []) Object.assign(users.find(user => user.id === patch.id), patch);
+  const state = [], confirmations = [];
+  let choice = true;
   let cursor = 0;
   const fakeReact = { ...React, useEffect() {}, useRef: () => ({ current: null }), useState(initial) {
     const index = cursor++;
@@ -26,8 +28,10 @@ function fixture(initialCasIds, currentUser = null, initialHlc30, contacts = {})
   const { code } = swc.transformSync(read("client/templates/Doctors.js"), { jsc: { parser: { syntax: "ecmascript", jsx: true }, transform: { react: { runtime: "automatic" } } }, module: { type: "commonjs" } });
   new Function("require", "module", "exports", code)((name) => {
     if (name === "react") return fakeReact;
+    if (name === './ConfirmDialog.js') return { confirmAction: async (message, options) => { confirmations.push({ message, options }); return choice; } };
     if(name.endsWith("/annualReport.js"))return require("../imports/api/annualReport.js");
     if(name.endsWith("/doctorHlc30.js"))return require("../imports/api/doctorHlc30.js");
+    if(name.endsWith('/casDepartmentDoctors.js'))return require('../imports/api/casDepartmentDoctors.js');
     if (name === "./Pagination.js") return { usePagination: (items) => ({ pageItems: items }), PaginationControls: () => null };
     if (name === "./CasRoleBadge.js") return { formatCasUserLabel: (user) => user.username };
     if (name.startsWith("./")) return {};
@@ -42,24 +46,55 @@ function fixture(initialCasIds, currentUser = null, initialHlc30, contacts = {})
       nodes.push(node);
       visit(node.props?.children);
     }
-    visit(mod.exports.Doctors({ doctors, setDoctors: (update) => { doctors = update(doctors); }, users, hospitals: [{ id: "h", presidentId: "p", name: "Ospedale", departments: [{ id: "dep", name: "Reparto" }] }], presidentId: "p", currentUser: currentUser || users[0] }));
+    visit(mod.exports.Doctors({ doctors, setDoctors: (update) => { doctors = update(doctors); }, users, hospitals: contacts.hospitals || [{ id: "h", presidentId: "p", name: "Ospedale", departments: [{ id: "dep", name: "Reparto" }] }], presidentId: "p", currentUser: currentUser || users[0] }));
     return nodes;
   }
   const edit = () => render().find((node) => node.type === "tr" && node.key === "d").props.onClick();
   const select = (id, checked) => render().find((node) => node.props?.id === `doctor-cas-${id}`).props.onChange({ target: { checked } });
   const save = () => render().find((node) => node.type === "form").props.onSubmit({ preventDefault() {} });
   const create = () => render().find(node => node.type === 'button' && node.props.children === 'Inserisci').props.onClick();
-  return { render, edit, select, save, create, records: () => doctors };
+  const department = id => render().find(node => node.type === 'label' && node.key === id).props.children[0].props.onChange();
+  return { render, edit, select, save, create, department, records: () => doctors, confirmations, confirm: value => { choice = value; } };
 }
 
-test("assigns multiple CAS, retains selections on reopening, and displays their names", () => {
+const departmentScenario = {
+  primary: { departmentIds: ['dep', 'dep2'] },
+  hospitals: [{ id: 'h', presidentId: 'p', name: 'Ospedale', departments: [{ id: 'dep', name: 'Cardiologia' }, { id: 'dep2', name: 'Chirurgia' }] }],
+  members: [
+    { id: 'c1', hospitalAssignments: [{ hospitalId: 'h', departmentIds: ['dep'] }] },
+    { id: 'c2', hospitalAssignments: [{ hospitalId: 'h', departmentIds: ['dep2'] }] },
+  ],
+};
+test('removing a doctor department asks to reconcile CAS links with named additions and removals', async () => {
+  const view = fixture(['c1'], null, null, departmentScenario); view.edit(); view.department('dep'); await view.save();
+  assert.equal(view.confirmations.length, 1);
+  assert.deepEqual(view.confirmations[0].options.details[0].items, ['Rossi Mario → CAS Luca']);
+  assert.deepEqual(view.confirmations[0].options.details[1].items, ['Rossi Mario → CAS Anna']);
+  assert.deepEqual(view.records()[0].departmentIds, ['dep2']); assert.deepEqual(view.records()[0].casIds, ['c2']);
+});
+test('declining department reconciliation saves the doctor departments and retains the original CAS links', async () => {
+  const view = fixture(['c1'], null, null, departmentScenario); view.edit(); view.department('dep'); view.confirm(false); await view.save();
+  assert.equal(view.confirmations.length, 1); assert.deepEqual(view.records()[0].departmentIds, ['dep2']); assert.deepEqual(view.records()[0].casIds, ['c1']);
+});
+test('a CAS following another remaining doctor department is retained in the proposed update', async () => {
+  const view = fixture(['c1', 'c2'], null, null, { ...departmentScenario, members: [{ id: 'c1', hospitalAssignments: [{ hospitalId: 'h', departmentIds: ['dep', 'dep2'] }] }, departmentScenario.members[1]] });
+  view.edit(); view.department('dep'); await view.save();
+  assert.equal(view.confirmations.length, 1); assert.deepEqual(view.confirmations[0].options.details[1].items, []);
+  assert.deepEqual(view.records()[0].casIds, ['c1', 'c2']);
+});
+test('explicit manual CAS choices are respected when doctor departments change in the same save', async () => {
+  const view = fixture(['c1', 'c2'], null, null, departmentScenario); view.edit(); view.department('dep'); view.select('c2', false); await view.save();
+  assert.deepEqual(view.records()[0].casIds, []);
+});
+
+test("assigns multiple CAS, retains selections on reopening, and displays their names", async () => {
   const view = fixture();
   assert.ok(view.render().some((node) => node.props?.children === "Non assegnato"));
   view.edit();
   assert.ok(!view.render().some((node) => ["doctor-cas-foreign", "doctor-cas-g"].includes(node.props?.id)));
   view.select("c1", true);
   view.select("c2", true);
-  view.save();
+  await view.save();
   assert.deepEqual(view.records()[0].casIds, ["c1", "c2"]);
   const cell = view.render().find((node) => node.props?.["data-label"] === "CAS assegnato");
   assert.match(JSON.stringify(cell), /Anna/);
@@ -67,12 +102,21 @@ test("assigns multiple CAS, retains selections on reopening, and displays their 
   view.edit();
   assert.equal(view.render().find((node) => node.props?.id === "doctor-cas-c1").props.checked, true);
   view.select("c1", false);
-  view.save();
+  await view.save();
   assert.deepEqual(view.records()[0].casIds, ["c2"]);
   view.edit();
   view.select("c2", false);
-  view.save();
+  await view.save();
   assert.deepEqual(view.records()[0].casIds, []);
+});
+
+test('doctor association confirmation names the doctor and each CAS for additions and removals; Cancel preserves the form', async () => {
+  const view = fixture(['c1']); view.edit(); view.select('c1', false); view.select('c2', true); view.confirm(false);
+  await view.save(); assert.deepEqual(view.records()[0].casIds, ['c1']);
+  const dialog = view.confirmations[0]; assert.match(dialog.message, /Rossi Mario/);
+  assert.deepEqual(dialog.options.details[0].items, ['Rossi Mario → CAS Luca']);
+  assert.deepEqual(dialog.options.details[1].items, ['Rossi Mario → CAS Anna']);
+  view.confirm(true); await view.save(); assert.deepEqual(view.records()[0].casIds, ['c2']);
 });
 
 test("server accepts organization CAS and rejects unknown, foreign and GVP assignments", async () => {

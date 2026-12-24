@@ -1,4 +1,5 @@
 import { PasswordInput } from './PasswordInput.js';
+import { casAssignments, casDoctorChanges } from '../../imports/api/casDepartmentDoctors.js';
 import { ChangePresidentDialog } from './ChangePresidentDialog.js';
 import { getLoginPasswordError, LOGIN_PASSWORD_MESSAGE } from '../../imports/api/loginPassword.js';
 import { useEffect, useRef, useState } from "react";
@@ -211,6 +212,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
   const [departmentFilter, setDepartmentFilter] = useState("all");
   const [mobileFormOpen, setMobileFormOpen] = useState(false);
   const [changePresidentOpen, setChangePresidentOpen] = useState(false);
+  const doctorSyncPrevious = useRef(null);
   const formDialogRef = useRef(null);
   const [detailPresidentId, setDetailPresidentId] = useState(null);
   const [presidentSearch, setPresidentSearch] = useState("");
@@ -332,6 +334,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
         : users;
 
   const resetForm = () => {
+    doctorSyncPrevious.current = null;
     setForm(createEmptyForm(availableRoles[0], manager, users));
     setEditingId(null);
     setError("");
@@ -503,11 +506,18 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
     let savedUserId = editingId;
     let userSaved = false;
     try {
-      const associateDoctors = (role === "CAS" || isEditingPresident) && hospitalAssignments.length > 0 && await confirmAction(
-        "Vuoi associare questo membro CAS anche ai medici dei reparti assegnati nelle strutture selezionate?" +
-        (hospitalAssignments.some(assignment => !assignment.departmentIds.length) ? " Per le strutture senza reparti specifici verranno considerati tutti i reparti." : "") +
-        " Le assegnazioni già presenti sui medici verranno mantenute.",
-        { title: "Associa i medici al membro CAS", confirmLabel: "Sì, associa i medici", cancelLabel: "No, salva solo i reparti", tone: "primary" },
+      const previousAssignments = doctorSyncPrevious.current || casAssignments(editingUser);
+      const changes = casDoctorChanges({ casId: editingId, previous: previousAssignments, next: hospitalAssignments,
+        doctors: doctors.filter(doctor => doctor.presidentId === (isEditingPresident ? getPresidentId(editingUser, users) : resolvedPresidentId)), hospitals: availableHospitals });
+      const casName = [form.lastName, form.firstName].filter(Boolean).join(' ').trim() || username;
+      const doctorLinks = ids => ids.map(id => {
+        const doctor = doctors.find(item => item.id === id);
+        return `${[doctor?.lastName, doctor?.firstName].filter(Boolean).join(' ') || 'Medico senza nominativo'} → CAS ${casName}`;
+      }).sort((a, b) => a.localeCompare(b, 'it-IT'));
+      const associateDoctors = (role === "CAS" || isEditingPresident) && await confirmAction(
+        "",
+        { title: "Aggiorna i medici del membro CAS", confirmLabel: "Sì, aggiorna i medici", cancelLabel: "No, salva solo i reparti", tone: "primary",
+          details: [{ title: 'Collegamenti da aggiungere', items: doctorLinks(changes.add) }, { title: 'Collegamenti da rimuovere', items: doctorLinks(changes.remove) }] },
       );
       if (isEditingOwnProfile) {
         await Meteor.callAsync("hlc.updateMyProfile", {
@@ -585,7 +595,8 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
           setEditingId(savedUserId);
           setForm(current => ({ ...current, password: "" }));
         }
-        await Meteor.callAsync("hlc.assignDoctorsFromCasDepartments", savedUserId);
+        doctorSyncPrevious.current = [...previousAssignments, ...casAssignments(hospitalAssignments)];
+        await Meteor.callAsync("hlc.assignDoctorsFromCasDepartments", savedUserId, { previousAssignments, expectedAssignments: casAssignments(hospitalAssignments) });
       }
 
       resetForm();
@@ -607,6 +618,7 @@ export const Users = ({ users, setUsers, hospitals = [], doctors = [], manager =
     }
 
     setEditingId(user.id);
+    doctorSyncPrevious.current = casAssignments(user);
     setForm({
       username: user.username,
       firstName: user.firstName || "",

@@ -34,6 +34,7 @@ export function createPresidentHandoverMethod({ Meteor, check, getMongo, isImper
         const shared = { 'profile.presidentId': organizationId, 'profile.associationId': organizationId,
           'profile.isSecretary': false, 'profile.canInsertCas': false, 'profile.canInsertGvp': false,
           'profile.pagePermissions': {}, 'services.resume.loginTokens': [],
+          lastPresidentChangeId: commandId,
         };
         const oldResult = await users.updateOne({ _id: actor._id, 'profile.role': 'Presidente' }, {
           $set: { ...shared, 'profile.role': 'CAS' },

@@ -2602,6 +2602,7 @@ registerHlcMethods(patientDeviceMethods({
         ? await Meteor.users.findOneAsync(record.id)
         : null;
       if (account?.presidentHandover) throw new Meteor.Error('president-change-pending', 'Il passaggio di presidenza è in corso. Riprova tra qualche secondo.');
+      if (account && account.profile?.role !== 'Presidente' && record.role === 'Presidente') throw new Meteor.Error('president-handover-required', 'Il ruolo è cambiato. Ricarica la pagina: il nuovo presidente si sceglie soltanto con Cambia presidente.');
       const username = account ? record.username : formatUserName(record.username);
       if (isProtectedPresidentAccount(account) && record.role !== "Presidente") {
         throw new Meteor.Error("protected-president", "L'account del Presidente non può cambiare ruolo o essere eliminato.");
