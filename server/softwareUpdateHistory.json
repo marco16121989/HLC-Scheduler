@@ -1,6 +1,34 @@
 {
-  "lastProcessedCommit": "100ec7df00422a8f02376926fb68b57b1dd95b70",
+  "lastProcessedCommit": "1cb726d660508e67caf668e32aa4f4adf8703e5d",
   "updates": [
+    {
+      "version": "1.0.35",
+      "releaseNumber": 35,
+      "sourceCommit": "1cb726d660508e67caf668e32aa4f4adf8703e5d",
+      "date": "2026-12-24",
+      "summary": "Aggiornamenti alle funzionalità del gestionale",
+      "changes": [
+        "Aggiornate le sezioni ospedali, reparti e medici.",
+        "Aggiornata l’interfaccia del gestionale.",
+        "Aggiornata la documentazione.",
+        "Aggiornate le funzionalità del gestionale.",
+        "Aggiornata la gestione dei pazienti."
+      ]
+    },
+    {
+      "version": "1.0.34",
+      "releaseNumber": 34,
+      "sourceCommit": "349650e6805fed46d07213cc568bd347adde5922",
+      "date": "2026-12-24",
+      "summary": "Aggiornamenti alle funzionalità del gestionale",
+      "changes": [
+        "Aggiornate le sezioni ospedali, reparti e medici.",
+        "Aggiornata l’interfaccia del gestionale.",
+        "Aggiornata la documentazione.",
+        "Aggiornate le funzionalità del gestionale.",
+        "Aggiornata la gestione dei pazienti."
+      ]
+    },
     {
       "version": "1.0.33",
       "releaseNumber": 33,
