@@ -651,11 +651,12 @@ publishHlc("hlc-data", async function publishHlcData(resources = []) {
   if (role === "GVP") {
     const cursors = [];
     if (wants("users")) {
-      const canViewPermissions = getPagePermission({ ...actor.profile, role }, "permissions").view || getPagePermission({ ...actor.profile, role }, "sm").view;
-      const gvpUsersSelector = getGvpUsersSelector(actor._id, presidentId, canViewPermissions);
+      const canViewPermissions = ['permissions', 'sm'].some(page => getPagePermission({ ...actor.profile, role }, page).view);
+      const gvpUsersSelector = getGvpUsersSelector(actor._id, presidentId, canViewPermissions, getPagePermission({ ...actor.profile, role }, 'gvp').view);
       cursors.push(Meteor.users.find(gvpUsersSelector, { fields: publicUserFields }));
     }
     if (wants("hospitals")) cursors.push(HospitalsCollection.find({ presidentId }));
+    if (wants('departments') && getPagePermission({ ...actor.profile, role }, 'departments').view) cursors.push(DepartmentsCollection.find({ presidentId }));
     if (wants("hospitality")) cursors.push(HospitalityOffersCollection.find(getPagePermission({ ...actor.profile, role }, "hospitality").view ? { presidentId } : { _id: null }, { sort: { hostName: 1 } }));
     if (wants("doctors")) cursors.push(DoctorsCollection.find({ presidentId }, { fields: { presidentId: 1, firstName: 1, lastName: 1, phone: 1, email: 1, doctorType: 1, professionalRole: 1, hlc37FollowUpActive: 1, notes: 1, doctorNotes: 1, officeInstructions: 1, departmentIds: 1, casIds: 1 } }));
     if (wants("files") && getPagePermission({ ...actor.profile, role }, "useful-files").view) cursors.push(UsefulFilesCollection.find({ presidentId }, { fields: { dataUrl: 0 }, sort: { createdAt: -1 } }));

@@ -1,4 +1,5 @@
 import { browserSession } from '../browserSession.js';
+import { GvpPatientOverview } from './GvpPatientOverview.js';
 import { Fragment, useEffect, useRef, useState } from "react";
 import { CLOSED_PATIENT_HIDDEN_FIELDS, shouldMaskPatientIdentity } from "../../imports/api/patientPrivacy.js";
 import { Meteor } from "meteor/meteor";
@@ -485,6 +486,9 @@ export const Patients = ({
   absences = [],
   notifications = [],
   followUpOnly = false,
+  simplifiedGvp = false,
+  onNavigate,
+  openSharingOnLoad = false,
 }) => {
   const isGvp = currentUser.role === "GVP";
   const isAdminOperator = ["Admin", "Presidente"].includes(currentUser.role)
@@ -577,6 +581,7 @@ export const Patients = ({
   const [sharingDraft, setSharingDraft] = useState(DEFAULT_GVP_PATIENT_SHARED_FIELDS);
   const [sharingSaving, setSharingSaving] = useState(false);
   const [sharingMessage, setSharingMessage] = useState("");
+  useEffect(() => { if (openSharingOnLoad && canViewGvpSharing) setSharingModalOpen(true); }, [openSharingOnLoad, canViewGvpSharing]);
 
   useEffect(() => {
     if (currentUser.role !== "GVP" && !canViewGvpSharing) return;
@@ -3308,7 +3313,10 @@ export const Patients = ({
             </div>
           </>}
 
-          <section className="card">
+          {simplifiedGvp && isGvp ? <GvpPatientOverview patients={roleFilteredPatients} currentUser={currentUser} presidentId={presidentId} formatName={patient => formatPatientListName({ ...patient, firstName: patient.firstName || '', lastName: patient.lastName || '' }).trim() || 'Paziente'} onOpen={handleEdit} onNotes={openNotes} onNavigate={onNavigate} renderLocation={patient => {
+            const department = availableDepartments.find(item => item.id === patient.details?.departmentId);
+            return <PatientMobileLocation patient={patient} onOpenTransfers={setListedTransfers} departmentName={department?.name} hospitalName={department?.hospitalName} />;
+          }} /> : <section className="card">
             <div className="card-header patient-list-header">
               <h2 className="card-title">{visiblePatients.length} {visiblePatients.length === 1 ? "paziente" : "pazienti"}</h2>
             </div>
@@ -3458,7 +3466,7 @@ export const Patients = ({
               </div>
               <PaginationControls {...patientPagination} />
             </div>
-          </section>
+          </section>}
         </div>
       </div>
     </>

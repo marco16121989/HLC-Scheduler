@@ -48,11 +48,13 @@ body {
   .patient-note-actions {
     grid-column: 1;
     grid-row: auto;
-    flex-direction: column;
+    flex-direction: row;
+    flex-wrap: nowrap;
     margin-top: 1rem;
   }
 
   .patient-note-actions .btn {
-    width: 100%;
+    flex: 1 1 0;
+    min-width: 0;
   }
 }

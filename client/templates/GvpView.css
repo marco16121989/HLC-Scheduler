@@ -1,0 +1,54 @@
+.app-wrapper.gvp-simple { grid-template-columns: minmax(0,1fr) !important; grid-template-areas: 'lte-app-header' 'lte-app-main' !important; grid-template-rows: auto 1fr !important; --sidebar-rail-width: 0px; background: var(--bs-tertiary-bg, #f3f5f8); }
+.gvp-simple .app-sidebar, .gvp-simple .sidebar-overlay, .gvp-simple .app-footer, .gvp-simple .patient-page-header { display: none !important; }
+.gvp-simple .app-header { grid-column: 1 !important; position: sticky; top: 0; z-index: 1030; border-bottom: 1px solid var(--bs-border-color, #dde3ea); }
+.gvp-simple .app-header .navbar-nav:first-child > .nav-item { display: none; }
+.gvp-header-brand { background: none; border: 0; color: var(--bs-emphasis-color, #15233b); font-size: 1.15rem; font-weight: 850; padding: .5rem 0; }
+.gvp-header-brand span { font-size: .88rem; font-weight: 600; }
+.gvp-support-button svg { width: 20px; height: 20px; }
+.gvp-simple .app-main { grid-column: 1 !important; min-width: 0; padding-bottom: calc(5.5rem + env(safe-area-inset-bottom)); }
+.gvp-simple .patient-page-content { padding-top: 1.3rem; }
+.gvp-overview { max-width: 1200px; margin: auto; color: var(--bs-body-color, #182740); }
+.gvp-greeting h1 { font-size: clamp(1.6rem, 3vw, 2rem); font-weight: 750; overflow-wrap: anywhere; }
+.gvp-greeting > p { color: var(--bs-secondary-color, #66758a); }
+.gvp-eyebrow { font-size: .72rem; letter-spacing: .12em; font-weight: 750; }
+.gvp-summary { display: flex; gap: .75rem; margin: 1.2rem 0 1.8rem; }
+.gvp-summary > div { display: flex; align-items: center; gap: .8rem; padding: .85rem 1rem; border: 1px solid var(--bs-border-color, #dde3ea); border-radius: 12px; background: var(--bs-body-bg, white); flex: 1; }
+.gvp-summary strong { font-size: 1.7rem; }
+.gvp-summary span { font-size: .84rem; }
+.gvp-patients h2, .gvp-today h2 { font-size: 1.35rem; font-weight: 750; }
+.gvp-overview-columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.3rem; }
+.gvp-patients { min-width: 0; }
+.gvp-patients-title { margin: 0 0 1rem; font-size: 1.5rem; font-weight: 750; }
+.gvp-patients input { min-height: 45px; border-radius: 10px; }
+.gvp-filters { display: flex; gap: .45rem; flex-wrap: wrap; padding: .85rem 0 .4rem; }
+.gvp-filters button { flex-shrink: 0; border-radius: 24px; padding: .55rem .65rem; font-size: .82rem; border: 1px solid var(--bs-border-color, #cdd5df); background: var(--bs-body-bg, white); color: inherit; min-height: 42px; }
+.gvp-filters button.is-active { background: var(--bs-primary, #e74436); color: white; border-color: var(--bs-primary, #e74436); }
+.gvp-result-count { font-size: .8rem; color: var(--bs-secondary-color, #66758a); margin: .25rem 0 .7rem; }
+.gvp-patient-cards { display: grid; gap: .85rem; }
+.gvp-patient-card { border: 1px solid var(--bs-border-color, #dce2e9); padding: 1rem; border-radius: 14px; background: var(--bs-body-bg, white); box-shadow: 0 2px 6px rgba(20,35,60,.025); min-width: 0; }
+.gvp-patient-card-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem; margin-bottom: .45rem; }
+.gvp-patient-card h3 { font-size: 1.12rem; font-weight: 750; margin: 0; overflow-wrap: anywhere; }
+.gvp-status { font-size: .75rem; background: var(--bs-info-bg-subtle, #e3f1ff); color: var(--bs-info-text-emphasis, #18558a); padding: .25rem .55rem; border-radius: 30px; }
+.gvp-patient-card .patient-mobile-location { display: grid !important; grid-template-columns: minmax(0, 1fr); gap: .3rem; margin-top: .65rem; font-size: .875rem; line-height: 1.5; }
+.gvp-patient-card .patient-mobile-location > span { display: block; min-width: 0; overflow-wrap: anywhere; }
+.gvp-card-actions { display: grid; grid-template-columns: 1fr 1fr; gap: .65rem; margin-top: .9rem; }
+.gvp-card-actions button { min-height: 44px; font-size: .85rem; border-radius: 8px; }
+.gvp-today { display: grid; align-content: start; gap: 1rem; }
+.gvp-today section { background: var(--bs-body-bg, white); border: 1px solid var(--bs-border-color, #dce2e9); border-radius: 14px; padding: 1rem; }
+.gvp-today button { width: 100%; padding: .85rem; margin-top: .5rem; border: 1px solid var(--bs-border-color, #dce2e9); border-radius: 8px; background: var(--bs-tertiary-bg, #f5f7f9); color: inherit; text-align: left; min-height: 45px; }
+.gvp-today button span { display: block; font-size: .8rem; color: var(--bs-secondary-color); }
+.gvp-empty { background: var(--bs-body-bg, white); border-radius: 12px; padding: 1.5rem; border: 1px dashed var(--bs-border-color); }
+.gvp-navigation { position: fixed; bottom: 0; left: 0; right: 0; z-index: 1040; display: flex; justify-content: space-around; background: var(--bs-body-bg, white); border-top: 1px solid var(--bs-border-color, #dce2e9); padding: .45rem .4rem calc(.45rem + env(safe-area-inset-bottom)); }
+.gvp-navigation button { border: 0; background: transparent; color: var(--bs-secondary-color, #526079); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .3rem; min-height: 52px; flex: 1; padding: .3rem; border-radius: 9px; font-size: .78rem; }
+.gvp-navigation button.is-active { background: var(--bs-primary-bg-subtle, #fff0ef); color: var(--bs-primary, #e74436); font-weight: 700; }
+.gvp-navigation svg, .gvp-more svg { width: 23px; height: 23px; flex: 0 0 auto; }
+.gvp-more { padding: 1.5rem; max-width: 1100px; margin: 0 auto; width: 100%; }
+.gvp-more-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem; }
+.gvp-more-grid button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .8rem; padding: 1.15rem .65rem; min-height: 136px; min-width: 0; background: var(--bs-body-bg, white); border: 1px solid var(--bs-border-color, #dce2e9); border-radius: 16px; text-align: center; color: inherit; box-shadow: 0 3px 10px rgb(20 35 60 / 4%); }
+.gvp-more-grid button:hover { border-color: var(--bs-primary, #e74436); background: var(--bs-tertiary-bg, #f5f7f9); }
+.gvp-more-icon { display: inline-flex; align-items: center; justify-content: center; width: 46px; height: 46px; border-radius: 14px; background: var(--bs-primary-bg-subtle, #fff0ef); color: var(--bs-primary, #e74436); }
+.gvp-more-label { font-size: .9rem; font-weight: 650; line-height: 1.35; overflow-wrap: anywhere; }
+@media (min-width: 600px) { .gvp-more-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 900px) { .gvp-more-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.gvp-simple button:focus-visible { outline: 3px solid var(--bs-primary, #e74436); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { .gvp-simple * { scroll-behavior: auto !important; } }

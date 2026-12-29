@@ -1,4 +1,7 @@
 import { MinistryServantMenu } from './MinistryServantMenu.js';
+import { GvpNavigation, GvpMore, GvpIcon } from './GvpNavigation.js';
+import { gvpViewAllowed } from '../../imports/api/gvpNavigation.js';
+import './GvpView.css';
 import { RoleMenuIcon } from './RoleMenuIcon.js';
 import { useEffect, useRef, useState } from "react";
 import { Meteor } from "meteor/meteor";
@@ -66,6 +69,7 @@ const ICON_PATHS = {
 };
 
 const DATA_RESOURCES_BY_VIEW = {
+  'patient-gvp-sharing': ['users', 'hospitals'],
   absences: ["users", "absences"],
   "useful-files": ["files"],
   profile: ["hospitals"],
@@ -149,10 +153,20 @@ export const Home = ({
   onToggleBoldText,
   onLogout,
 }) => {
+  const [compactViewport, setCompactViewport] = useState(() => globalThis.matchMedia?.('(max-width: 1199px), (hover: none) and (pointer: coarse)').matches || false);
+  const compactGvp = user.role === 'GVP' && compactViewport;
+  useEffect(() => {
+    const query = globalThis.matchMedia?.('(max-width: 1199px), (hover: none) and (pointer: coarse)');
+    if (!query) return;
+    const update = () => setCompactViewport(query.matches);
+    update();
+    if (query.addEventListener) { query.addEventListener('change', update); return () => query.removeEventListener('change', update); }
+    query.addListener(update); return () => query.removeListener(update);
+  }, []);
   const resolveView = (view) =>
     (user.role === "Admin" && view === "permissions") ||
     (user.role === "SM" && view !== "home" && !getPagePermission(user, view).view)
-      ? "home" : view || "home";
+      ? "home" : compactGvp && (!view || view === 'home' || !gvpViewAllowed(user, view)) ? 'patients' : view || "home";
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [activeView, setActiveView] = useState(() => resolveView(globalThis.history?.state?.hlcView));
   const unreadUpdateCount = useSoftwareUpdateBadge(user.id, activeView);
@@ -181,7 +195,7 @@ export const Home = ({
       ? Meteor.subscribe("hlc-events")
       : null;
     return { ready: (!data || data.ready()) && (!events || events.ready()) };
-  }, [user.role, activeView, user.role === "SM" ? JSON.stringify(user.pagePermissions || {}) : ""]);
+  }, [user.role, activeView, ['SM', 'GVP'].includes(user.role) ? JSON.stringify(user.pagePermissions || {}) : ""]);
   const adminSubscriptions = useTracker(() => {
     const isAdmin = user.role === "Admin";
     const directory = isAdmin && ["users", "admin-tools"].includes(activeView)
@@ -212,6 +226,7 @@ export const Home = ({
     setSidebarOpen(false);
   };
   const openView = (view) => {
+    if (view === 'gvp-more' && user.role === 'GVP') { setActiveView(view); globalThis.history?.pushState({ ...(globalThis.history.state || {}), hlcApp: true, hlcView: view }, ''); closeSidebar(); return; }
     if (user.role === "SM" && view !== "home" && !canViewPage(view)) return;
     if (!["home", "settings", "info", "updates", "notifications"].includes(view) && !canViewPage(view)) return;
     if (view !== activeView) {
@@ -220,6 +235,11 @@ export const Home = ({
     setActiveView(view);
     closeSidebar();
   };
+
+  useEffect(() => {
+    if (user.role !== 'GVP') return;
+    if (!gvpViewAllowed(user, activeView) || (compactGvp && activeView === 'home')) setActiveView('patients');
+  }, [compactGvp, user.role, activeView, JSON.stringify(user.pagePermissions || {})]);
 
   useEffect(() => {
     if (!globalThis.history?.state?.hlcApp) {
@@ -286,13 +306,14 @@ export const Home = ({
 
   return (
     <div
-      className={`app-wrapper sidebar-expand-lg sidebar-mini sidebar-without-hover ${
+      className={`app-wrapper sidebar-expand-lg sidebar-mini sidebar-without-hover ${compactGvp ? 'gvp-simple' : ''} ${
         sidebarOpen ? "sidebar-open" : "sidebar-collapse"
       }`}
     >
       <nav className="app-header navbar navbar-expand bg-body">
         <div className="container-fluid">
           <ul className="navbar-nav">
+            {compactGvp && <li><button className="gvp-header-brand" type="button" onClick={() => openView('patients')}>HLC <span>Scheduler 2.0</span></button></li>}
             <li className="nav-item">
               <button
                 className="nav-link admin-icon-button"
@@ -308,6 +329,9 @@ export const Home = ({
           </ul>
 
           <ul className="navbar-nav ms-auto align-items-center">
+            {compactGvp && canViewPage('donations') && <li className="nav-item me-2">
+              <button className="btn btn-outline-primary btn-sm header-action-button gvp-support-button" type="button" title="Sostieni il progetto" aria-label="Sostieni il progetto" aria-current={activeView === 'donations' ? 'page' : undefined} onClick={() => { setNotificationsOpen(false); setUserMenuOpen(false); openView('donations'); }}><GvpIcon page="donations" /></button>
+            </li>}
             {(["CAS", "Presidente", "GVP"].includes(user.role)) && (
               <li className="nav-item me-2 position-relative" ref={notificationsMenuRef}>
                 <button className="btn btn-outline-primary btn-sm header-action-button" type="button" onClick={() => { setUserMenuOpen(false); setNotificationsOpen((current) => !current); }} aria-label="Mostra notifiche" aria-expanded={notificationsOpen}>
@@ -349,12 +373,15 @@ export const Home = ({
                   <path d="M5 20a7 7 0 0 1 14 0v.5H5z" />
                 </svg>
               </button>
-              {userMenuOpen && <div className="dropdown-menu show header-user-dropdown" id="header-user-dropdown" data-bs-theme="dark">
-                <div className="header-user-dropdown-heading">Account</div>
-                <strong className="header-current-user-name">{loggedInDisplayName}</strong>
+              {userMenuOpen && <div className="dropdown-menu show header-user-dropdown" id="header-user-dropdown">
+                <div className="header-user-brand"><img src="/images/hlc-scheduler-logo-horizontal-2.0-transparent.png" alt="HLC Scheduler 2.0" width="2172" height="724" /></div>
+                <div className="header-user-identity">
+                  <span className="header-user-avatar" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><circle cx="12" cy="8" r="3.5" /><path d="M5 21v-1a7 7 0 0 1 14 0v1" /></svg></span>
+                  <div className="header-user-details"><div className="header-user-dropdown-heading">Il tuo account</div><strong className="header-current-user-name">{loggedInDisplayName}</strong><span className="header-user-role">{user.role === 'SM' ? 'Servitore di ministero' : user.role}</span></div>
+                </div>
                 <div className="header-user-dropdown-footer">
                   <button className="header-user-logout" type="button" onClick={() => { setUserMenuOpen(false); onLogout(); }}>
-                    <span>Esci</span>
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 4H4v16h5M9 12h12m-5-5 5 5-5 5" /></svg><span>Esci dal gestionale</span>
                   </button>
                 </div>
               </div>}
@@ -711,7 +738,7 @@ export const Home = ({
       />
 
       <main className="app-main" aria-label="Contenuto principale">
-        {user.role === 'SM' && !canViewPage(activeView) ? (
+        {user.role === 'GVP' && activeView === 'gvp-more' ? <GvpMore user={user} onOpen={openView} /> : user.role === 'SM' && !canViewPage(activeView) ? (
           <MinistryServantLanding hasPermissions={MANAGEABLE_PAGES.some(([page]) => canViewPage(page))} />
         ) : pageLoading ? <PageLoader /> : activeView === "home" && user.role === "Admin" ? (
           <AdminDashboard accessLogs={accessLogs} users={users} />
@@ -794,9 +821,12 @@ export const Home = ({
             canImportExcel={canViewPage("doctors-import")}
             readOnly={!canEditPage("doctors")}
           />
-        ) : ["patients", "follow-up"].includes(activeView) && presidentId && canViewPage(activeView) ? (
+        ) : ["patients", "follow-up", "patient-gvp-sharing"].includes(activeView) && presidentId && canViewPage(activeView) ? (
           <Patients
             key={activeView}
+            simplifiedGvp={compactGvp}
+            onNavigate={openView}
+            openSharingOnLoad={activeView === 'patient-gvp-sharing'}
             followUpOnly={activeView === "follow-up"}
             patients={patients}
             setPatients={setPatients}
@@ -828,7 +858,7 @@ export const Home = ({
             currentUser={user}
             presidentId={presidentId}
           />
-        ) : activeView === "cas" && canViewPage("cas") && (["Presidente", "CAS", "SM"].includes(user.role)) ? (
+        ) : activeView === "cas" && canViewPage("cas") && (["Presidente", "CAS", "GVP", "SM"].includes(user.role)) ? (
           <Users
             users={users}
             setUsers={setUsers}
@@ -868,8 +898,9 @@ export const Home = ({
             </div>
           </div>
         )}
-        {!pageLoading && (user.role !== "SM" || canViewPage(activeView)) && <PageInfo key={`page-info-${activeView}`} activeView={activeView} />}
+        {!pageLoading && (!compactGvp || activeView !== 'patients') && (user.role !== "SM" || canViewPage(activeView)) && <PageInfo key={`page-info-${activeView}`} activeView={activeView} />}
       </main>
+      {compactGvp && <GvpNavigation user={user} activeView={activeView} onOpen={openView} />}
 
       <footer className="app-footer">
         <strong>HLC Scheduler</strong>
