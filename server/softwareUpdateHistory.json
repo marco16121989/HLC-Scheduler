@@ -1,6 +1,34 @@
 {
-  "lastProcessedCommit": "f369e95f2c3862d61772f66d2b45d5b47be446da",
+  "lastProcessedCommit": "513f6f4c9a5ae72c533a9b7d178e7276fa032e9b",
   "updates": [
+    {
+      "version": "1.0.44",
+      "releaseNumber": 44,
+      "sourceCommit": "513f6f4c9a5ae72c533a9b7d178e7276fa032e9b",
+      "date": "2026-12-29",
+      "summary": "Aggiornamenti alle funzionalità del gestionale",
+      "changes": [
+        "Aggiornata l’interfaccia del gestionale.",
+        "Aggiornata la gestione dei pazienti.",
+        "Aggiornata la gestione degli utenti e dei permessi.",
+        "Aggiornate le funzionalità del gestionale.",
+        "Aggiornati i controlli automatici del software."
+      ]
+    },
+    {
+      "version": "1.0.43",
+      "releaseNumber": 43,
+      "sourceCommit": "8319b663d595e64e3b9c82d6bc470bdfbd88be19",
+      "date": "2026-12-29",
+      "summary": "Aggiornamenti alle funzionalità del gestionale",
+      "changes": [
+        "Aggiornata l’interfaccia del gestionale.",
+        "Aggiornata la gestione dei pazienti.",
+        "Aggiornata la gestione degli utenti e dei permessi.",
+        "Aggiornate le funzionalità del gestionale.",
+        "Aggiornati i controlli automatici del software."
+      ]
+    },
     {
       "version": "1.0.42",
       "releaseNumber": 42,
