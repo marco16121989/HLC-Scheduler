@@ -104,7 +104,7 @@ export const AdminTools = ({ users = [], loginMessages = [], loading = false }) 
     </section>
     <AdminSoftwareAccessCard />
     <AdminEmailSettings />
-    <AdminLoginMessages messages={loginMessages} /></>}
+    <AdminLoginMessages messages={loginMessages} users={users} /></>}
 
     {modalOpen && <>
       <button className="entity-modal-backdrop" type="button" aria-label="Chiudi modalità assistenza" onClick={closeModal} />

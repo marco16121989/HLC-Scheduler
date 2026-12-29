@@ -12,7 +12,7 @@ export function createMinistryServantPolicy({ Meteor, getPagePermission, collect
     'hlc.markNotificationAsRead': ['events', 'view'], 'hlc.markNotificationAsUnread': ['events', 'view'],
     'hlc.markAllNotificationsAsRead': ['events', 'view'],
   };
-  const accountMethods = new Set(['hlc.trackAccess', 'hlc.savePushSubscription', 'hlc.removePushSubscription', 'hlc.getImpersonationStatus', 'hlc.stopImpersonation']);
+  const accountMethods = new Set(['hlc.readLoginMessage', 'hlc.trackAccess', 'hlc.savePushSubscription', 'hlc.removePushSubscription', 'hlc.getImpersonationStatus', 'hlc.stopImpersonation']);
   const can = (user, page, action = 'view') => Boolean(getPagePermission({ ...user.profile, role: 'SM' }, page)[action]);
   async function getActor(userId) { return userId && Meteor.users.findOneAsync(userId, { fields: { profile: 1 } }); }
 
@@ -74,6 +74,7 @@ export function createMinistryServantPolicy({ Meteor, getPagePermission, collect
       if (stopped) { await observer.stop(); return; }
       if (actor.profile?.role !== 'SM') return publish.apply(this, args);
       if (actor.profile.disabled || !actor.profile.presidentId) throw denied();
+      if (name === 'hlc-login-messages') return publish.apply(this, args);
       if (name === 'hlc-data') return administrativeData(actor, args[0]);
       if (name === 'hlc-events' && can(actor, 'events')) return publish.apply(this, args);
       if (name === 'hlc-notifications' && can(actor, 'events')) return collections.NotificationsCollection.find({ recipientId: actor._id, type: 'event-invitation' });

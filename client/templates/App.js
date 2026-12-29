@@ -1,3 +1,4 @@
+import { LoginMessageGate } from './LoginMessageDialog.js';
 import { browserPreferences, matchesMedia } from '../browserPreferences.js';
 import { browserSession } from '../browserSession.js';
 import { updateAppBadge } from '../serviceWorker.js';
@@ -11,6 +12,7 @@ import { Login } from "./Login.js";
 import {
   AccessLogsCollection,
   LoginMessagesCollection,
+  LoginMessageReadsCollection,
   AbsencesCollection,
   DepartmentsCollection,
   DoctorsCollection,
@@ -50,9 +52,6 @@ export const App = () => {
     try { return JSON.parse(browserSession.getItem("hlc-impersonation") || "null"); } catch { return null; }
   });
   const [impersonationBannerOpen, setImpersonationBannerOpen] = useState(false);
-  const [loginMessagesToShow, setLoginMessagesToShow] = useState([]);
-  const [loginMessageIndex, setLoginMessageIndex] = useState(0);
-  const loginMessagesShownUserRef = useRef("");
   const [theme, setTheme] = useState(() => {
     const savedTheme = browserPreferences.getItem("hlc-theme");
     if (savedTheme === "light" || savedTheme === "dark") return savedTheme;
@@ -159,11 +158,11 @@ export const App = () => {
     setTheme((current) => current === "dark" ? "light" : "dark");
   };
 
-  const { ready, user, users, hospitals, hospitalityOffers, departments, doctors, patients, presentations, events, supportRequests, notifications, usefulFiles, absences, accessLogs, loginMessages } = useTracker(() => {
+  const { ready, user, users, hospitals, hospitalityOffers, departments, doctors, patients, presentations, events, supportRequests, notifications, usefulFiles, absences, accessLogs, loginMessages, loginMessageReads } = useTracker(() => {
     const account = Meteor.user();
     const isAdmin = account?.profile?.role === "Admin";
     const notificationSubscription = isAdmin ? null : Meteor.subscribe("hlc-notifications");
-    const loginMessagesSubscription = isAdmin ? null : Meteor.subscribe("hlc-login-messages");
+    const loginMessagesSubscription = isAdmin ? null : Meteor.subscribe("hlc-login-messages", JSON.stringify([account?._id, account?.profile?.role, account?.profile?.isSecretary, account?.profile?.presidentId, account?.profile?.associationId, account?.profile?.casId, account?.profile?.casIds]));
 
     return {
       ready: (!notificationSubscription || notificationSubscription.ready()) && (!loginMessagesSubscription || loginMessagesSubscription.ready()),
@@ -184,6 +183,7 @@ export const App = () => {
       usefulFiles: UsefulFilesCollection.find({}, { sort: { createdAt: -1 } }).fetch().map(toClientRecord),
       absences: AbsencesCollection.find({}, { sort: { startDate: 1 } }).fetch().map(toClientRecord),
       accessLogs: AccessLogsCollection.find({}, { sort: { createdAt: -1 } }).fetch().map(toClientRecord),
+      loginMessageReads: LoginMessageReadsCollection.find().fetch().map(toClientRecord),
       loginMessages: LoginMessagesCollection.find({}, { sort: { startDate: 1, createdAt: 1 } }).fetch().map(toClientRecord),
     };
   }, []);
@@ -217,31 +217,7 @@ export const App = () => {
     Meteor.call("hlc.trackAccess");
   }, [user?.id]);
 
-  useEffect(() => {
-    if (!ready) return;
-    if (!user?.id) {
-      loginMessagesShownUserRef.current = "";
-      return;
-    }
-    if (loginMessagesShownUserRef.current === user.id) return;
-    loginMessagesShownUserRef.current = user.id;
-    if (!["Presidente", "CAS", "GVP"].includes(user.role)) return;
-    const today = new Date().toISOString().slice(0, 10);
-    const activeMessages = loginMessages.filter((message) => message.startDate <= today && message.endDate >= today);
-    setLoginMessagesToShow(activeMessages);
-    setLoginMessageIndex(0);
-  }, [ready, user?.id, user?.role, loginMessages]);
 
-  useEffect(() => {
-    if (loginMessagesToShow.length === 0) return;
-    const availableIds = new Set(loginMessages.map((message) => message.id));
-    setLoginMessagesToShow((current) => current.filter((message) => availableIds.has(message.id)));
-  }, [loginMessages]);
-
-  useEffect(() => {
-    if (loginMessageIndex < loginMessagesToShow.length) return;
-    setLoginMessageIndex(Math.max(0, loginMessagesToShow.length - 1));
-  }, [loginMessageIndex, loginMessagesToShow.length]);
 
   const pushNotifications = usePushNotifications(user?.id);
 
@@ -321,22 +297,12 @@ export const App = () => {
     });
   };
 
-  const currentLoginMessage = loginMessagesToShow[loginMessageIndex];
-  const closeCurrentLoginMessage = () => {
-    if (loginMessageIndex < loginMessagesToShow.length - 1) {
-      setLoginMessageIndex((current) => current + 1);
-      return;
-    }
-    setLoginMessagesToShow([]);
-    setLoginMessageIndex(0);
-  };
-
   if (user?.disabled) {
     Meteor.logout();
     return null;
   }
 
-  return <>{!startupComplete && startupLoader}<ConfirmDialogHost />{currentLoginMessage && <><div className="login-message-backdrop" /><div className="login-message-shell" role="dialog" aria-modal="true" aria-labelledby="login-message-title"><section className="login-message-card"><button className="login-message-close" type="button" aria-label={loginMessageIndex < loginMessagesToShow.length - 1 ? "Mostra il messaggio successivo" : "Chiudi il messaggio"} onClick={closeCurrentLoginMessage}><span aria-hidden="true">×</span></button><header className="login-message-header"><img className="login-message-logo" src="/images/hlc-scheduler-logo-optimized-2.0-lightgray.jpg" alt="HLC Scheduler" /><div><span className="login-message-eyebrow">Comunicazione amministratore</span><h2 id="login-message-title">Messaggio importante</h2></div></header><div className="login-message-divider" /><p className="login-message-text">{currentLoginMessage.text}</p><footer className="login-message-footer"><span>HLC Scheduler</span><span>{loginMessagesToShow.length > 1 ? `Messaggio ${loginMessageIndex + 1} di ${loginMessagesToShow.length}` : "Comunicazione di servizio"}</span></footer></section></div></>}{impersonation && <><button className={`impersonation-trigger ${impersonationBannerOpen ? "is-hidden" : ""}`} type="button" aria-label="Apri modalità assistenza" aria-expanded={impersonationBannerOpen} onClick={() => setImpersonationBannerOpen(true)}><span aria-hidden="true">A</span></button><div className={`impersonation-banner ${impersonationBannerOpen ? "is-open" : ""}`} role="status"><span><strong>Modalità assistenza</strong> — Stai operando come {impersonation.targetUsername}</span><div className="impersonation-banner-actions"><button className="btn btn-outline-light btn-sm" type="button" onClick={() => setImpersonationBannerOpen(false)}>Chiudi</button><button className="btn btn-light btn-sm" type="button" onClick={stopImpersonation}>Torna ad Admin</button></div></div></>}{user ? (
+  return <>{!startupComplete && startupLoader}<ConfirmDialogHost /><LoginMessageGate user={user} ready={ready} messages={loginMessages} reads={loginMessageReads} />{impersonation && <><button className={`impersonation-trigger ${impersonationBannerOpen ? "is-hidden" : ""}`} type="button" aria-label="Apri modalità assistenza" aria-expanded={impersonationBannerOpen} onClick={() => setImpersonationBannerOpen(true)}><span aria-hidden="true">A</span></button><div className={`impersonation-banner ${impersonationBannerOpen ? "is-open" : ""}`} role="status"><span><strong>Modalità assistenza</strong> — Stai operando come {impersonation.targetUsername}</span><div className="impersonation-banner-actions"><button className="btn btn-outline-light btn-sm" type="button" onClick={() => setImpersonationBannerOpen(false)}>Chiudi</button><button className="btn btn-light btn-sm" type="button" onClick={stopImpersonation}>Torna ad Admin</button></div></div></>}{user ? (
     <AppErrorBoundary key={user.id} onExit={() => Meteor.logout()}><Suspense fallback={workspaceLoading}><Workspace
       user={user}
       users={users}

@@ -1666,6 +1666,29 @@ svg.admin-nav-icon {
 .admin-login-message-list { display: grid; gap: .6rem; margin-top: 1rem; }
 .admin-login-message-list article { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; padding: .85rem 1rem; border: 1px solid var(--bs-border-color); border-radius: .65rem; background: var(--bs-body-bg); }
 .admin-login-message-list article p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.login-message-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 1rem; }
+.login-message-form-section { margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid var(--bs-border-color); }
+.login-message-form-section h3 { font-size: 1rem; font-weight: 700; margin-bottom: .85rem; }
+.login-message-radio-row, .login-message-role-options { display: flex; flex-wrap: wrap; gap: .75rem 1.3rem; }
+.login-message-radio-row label, .login-message-role-options label, .login-message-check { display: flex; align-items: flex-start; gap: .55rem; cursor: pointer; }
+.login-message-role-options { margin-top: 1rem; padding: 1rem; background: var(--bs-body-bg); border: 1px solid var(--bs-border-color); border-radius: .6rem; }
+.login-message-radio-row input, .login-message-role-options input, .login-message-check input, .login-message-picker-options input { flex-shrink: 0; }
+.login-message-picker { border: 1px solid var(--bs-border-color); border-radius: .7rem; padding: 1rem; margin-top: 1rem; min-width: 0; }
+.login-message-picker legend { float: none; width: auto; font-size: .9rem; font-weight: 650; padding: 0 .3rem; }
+.login-message-picker legend small { font-weight: 400; color: var(--bs-secondary-color); }
+.login-message-picker-options { max-height: 240px; overflow-y: auto; display: grid; gap: .3rem; }
+.login-message-picker-options label { display: flex; align-items: flex-start; gap: .65rem; padding: .5rem; border-radius: .4rem; overflow-wrap: anywhere; cursor: pointer; }
+.login-message-picker-options label:has(input:checked) { background: var(--bs-primary-bg-subtle); }
+.login-message-recipient-count { margin-top: 1rem; font-weight: 650; color: var(--bs-primary); }
+.login-message-form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .7rem; margin-top: 1.2rem; }
+.login-message-form-actions button { min-height: 44px; }
+.login-message-saved-content { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.login-message-saved-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.login-message-read-report { width: min(920px, 100%); }
+.login-message-read-report .table-responsive { max-height: 55dvh; }
+.login-message-card.login-message-news { border-top-color: var(--bs-info); }
+.login-message-card.login-message-important { border-top-color: var(--bs-warning); }
+.login-message-logo { background: #f3f4f5; }
 .login-message-backdrop { position: fixed; z-index: 12000; inset: 0; background: rgb(7 18 35 / 64%); backdrop-filter: blur(5px); }
 .login-message-shell { position: fixed; z-index: 12010; inset: 0; display: grid; place-items: center; padding: max(1rem,env(safe-area-inset-top)) 1rem max(1rem,env(safe-area-inset-bottom)); }
 .login-message-card { position: relative; display: flex; width: min(720px,100%); min-height: min(400px,calc(100dvh - 2rem)); max-height: calc(100dvh - 2rem); overflow-y: auto; align-items: stretch; justify-content: center; flex-direction: column; padding: clamp(1.5rem,5vw,3rem); border: 1px solid color-mix(in srgb,var(--bs-primary) 20%,var(--bs-border-color)); border-top: .35rem solid var(--bs-primary); border-radius: 1.1rem; background: var(--bs-body-bg); box-shadow: 0 1.5rem 5rem rgb(0 0 0 / 32%); text-align: left; }

@@ -1,3 +1,4 @@
+import { createLoginMessages } from './login-messages.js';
 import { createMinistryServantPolicy } from './ministry-servants.js';
 import { createCasDoctorAssignmentMethod } from './cas-doctor-assignments.js';
 import { createCasPresidentDetailsMethod } from './cas-president-details.js';
@@ -23,6 +24,7 @@ import { canViewPatientFollowUp, getFollowUpPatientSelector, isFollowUpPatient, 
 import {
   AccessLogsCollection,
   LoginMessagesCollection,
+  LoginMessageReadsCollection,
   SoftwareAccessCollection,
   AbsencesCollection,
   AnnualReportsCollection,
@@ -768,16 +770,9 @@ const buildPatientCasNoteNotification = ({ recipientId, patientId, patientName, 
   readAt: null,
 });
 
-publishHlc("hlc-login-messages", async function publishHlcLoginMessages() {
-  if (!this.userId) return this.ready();
-  const actor = await Meteor.users.findOneAsync(this.userId, { fields: { profile: 1 } });
-  if (actor?.profile?.role === "Admin") {
-    return LoginMessagesCollection.find({}, { sort: { startDate: -1, createdAt: -1 } });
-  }
-  if (!["Presidente", "CAS", "GVP"].includes(actor?.profile?.role)) return this.ready();
-  const today = new Date().toISOString().slice(0, 10);
-  return LoginMessagesCollection.find({ startDate: { $lte: today }, endDate: { $gte: today } }, { sort: { startDate: 1, createdAt: 1 } });
-});
+const loginMessageService = createLoginMessages({ Meteor, LoginMessagesCollection, LoginMessageReadsCollection });
+registerHlcMethods(loginMessageService.methods);
+publishHlc("hlc-login-messages", loginMessageService.publish);
 
 publishHlc("hlc-annual-reports", async function publishHlcAnnualReports(presidentId) {
   if (!this.userId) return this.ready();
@@ -1069,28 +1064,6 @@ registerHlcMethods(patientDeviceMethods({
     }, { $set: { "profile.pagePermissions": normalized } }, { multi: true });
     return true;
   },
-  async "hlc.createLoginMessage"(data) {
-    requireUser(this);
-    check(data, { text: String, startDate: String, endDate: String });
-    const admin = await Meteor.users.findOneAsync(this.userId, { fields: { profile: 1, username: 1 } });
-    if (admin?.profile?.role !== "Admin") throw new Meteor.Error("not-authorized", "Operazione riservata agli amministratori.");
-    const text = data.text.trim();
-    if (!text || text.length > 4000) throw new Meteor.Error("invalid-message", "Inserisci un messaggio valido (massimo 4000 caratteri).");
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(data.startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(data.endDate) || data.startDate > data.endDate) {
-      throw new Meteor.Error("invalid-period", "Il periodo selezionato non è valido.");
-    }
-    return LoginMessagesCollection.insertAsync({ text, startDate: data.startDate, endDate: data.endDate, createdAt: new Date(), createdBy: admin._id, createdByName: admin.username || "Admin" });
-  },
-
-  async "hlc.deleteLoginMessage"(messageId) {
-    requireUser(this);
-    check(messageId, String);
-    const admin = await Meteor.users.findOneAsync(this.userId, { fields: { profile: 1 } });
-    if (admin?.profile?.role !== "Admin") throw new Meteor.Error("not-authorized", "Operazione riservata agli amministratori.");
-    await LoginMessagesCollection.removeAsync(messageId);
-    return true;
-  },
-
   async "hlc.startImpersonation"(targetUserId) {
     requireUser(this);
     clearExpiredImpersonationSessions();

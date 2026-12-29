@@ -112,7 +112,7 @@ test('event notifications require authorization and expose only invitations addr
 });
 
 function permissionMethods(actorProfile={role:'Presidente'},targetProfile={role:'SM',presidentId:'p'}) {
-  const source=read('server/main.js'),start=source.indexOf('  async "hlc.updatePagePermissions"'),end=source.indexOf('  async "hlc.createLoginMessage"',start);
+  const source=read('server/main.js'),start=source.indexOf('  async "hlc.updatePagePermissions"'),end=source.indexOf('  async "hlc.startImpersonation"',start);
   const writes=[];
   const env={requireUser(){},check(){},Match:{OneOf(){}},publicUserFields:{},MANAGEABLE_PAGES,getPagePermission,
     getActorPresidentId:async()=> 'p',Meteor:{Error:fixture().Meteor.Error,users:{
