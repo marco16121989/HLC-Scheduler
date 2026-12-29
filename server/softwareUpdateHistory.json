@@ -1,6 +1,28 @@
 {
-  "lastProcessedCommit": "97c43e85bbbc3fcaa9c0ec9b1443bad1fb987697",
+  "lastProcessedCommit": "9d9563edd8cdd52a488a743b876c395f02813782",
   "updates": [
+    {
+      "version": "1.0.50",
+      "releaseNumber": 50,
+      "sourceCommit": "9d9563edd8cdd52a488a743b876c395f02813782",
+      "date": "2026-12-29",
+      "summary": "Aggiornamenti alle funzionalità del gestionale",
+      "changes": [
+        "Aggiornata la gestione degli utenti e dei permessi.",
+        "Aggiornata l’interfaccia del gestionale."
+      ]
+    },
+    {
+      "version": "1.0.49",
+      "releaseNumber": 49,
+      "sourceCommit": "a8791b4411b88e6ea397efe6c8f478ef3a66ffa2",
+      "date": "2026-12-29",
+      "summary": "Aggiornamenti alle funzionalità del gestionale",
+      "changes": [
+        "Aggiornata la gestione degli utenti e dei permessi.",
+        "Aggiornata l’interfaccia del gestionale."
+      ]
+    },
     {
       "version": "1.0.48",
       "releaseNumber": 48,
