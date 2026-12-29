@@ -44,7 +44,6 @@ export const Absences = ({ absences = [], users = [], currentUser }) => {
       else if (form.id === absence.id) setForm(emptyForm());
     });
   };
-
   return <>
     <div className="app-content-header"><div className="container-fluid"><h1 className="mb-1">Periodi di assenza</h1><p className="text-secondary mb-0">Registra e consulta i periodi in cui gli utenti non sono disponibili.</p></div></div>
     <div className="app-content"><div className="container-fluid"><div className="row g-3">
