@@ -2,7 +2,6 @@ import { browserSession } from '../browserSession.js';
 import { useMemo, useState } from "react";
 import { Meteor } from "meteor/meteor";
 import { Accounts } from "meteor/accounts-base";
-import { AdminLoginMessages } from "./AdminLoginMessages.js";
 import { AdminEmailSettings } from "./AdminEmailSettings.js";
 import { AdminSoftwareAccessCard } from "./SoftwareAccess.js";
 import { groupPresidentsByRegion } from "/imports/utils/presidentRegions";
@@ -11,7 +10,7 @@ const getAssistanceUserLabel = (user) => user.role === "CAS" && user.isSecretary
   ? `${user.username} — Segretario`
   : user.username;
 
-export const AdminTools = ({ users = [], loginMessages = [], loading = false }) => {
+export const AdminTools = ({ users = [], loading = false }) => {
   const [modalOpen, setModalOpen] = useState(false);
   const [presidentId, setPresidentId] = useState("");
   const [role, setRole] = useState("Presidente");
@@ -96,7 +95,7 @@ export const AdminTools = ({ users = [], loginMessages = [], loading = false }) 
 
   return <div className="app-content admin-dashboard">
     <header className="admin-dashboard-header">
-      <div><span className="admin-eyebrow">Amministrazione</span><h1>Strumenti</h1><p>Accesso al software, assistenza agli utenti e comunicazioni.</p></div>
+      <div><span className="admin-eyebrow">Amministrazione</span><h1>Strumenti</h1><p>Accesso al software, assistenza agli utenti e impostazioni email.</p></div>
     </header>
     {loading ? <section className="admin-dashboard-card"><p className="mb-0 text-secondary">Caricamento strumenti…</p></section> : <><section className="admin-dashboard-card admin-assistance-card">
       <div><span className="admin-eyebrow">Modalità assistenza</span><h2>Accedi come un utente</h2><p>Controlla ciò che vede l’utente e aiutalo senza conoscere o modificare la sua password. Ogni accesso viene registrato.</p></div>
@@ -104,7 +103,7 @@ export const AdminTools = ({ users = [], loginMessages = [], loading = false }) 
     </section>
     <AdminSoftwareAccessCard />
     <AdminEmailSettings />
-    <AdminLoginMessages messages={loginMessages} users={users} /></>}
+    </>}
 
     {modalOpen && <>
       <button className="entity-modal-backdrop" type="button" aria-label="Chiudi modalità assistenza" onClick={closeModal} />

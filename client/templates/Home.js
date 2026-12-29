@@ -1,3 +1,4 @@
+import { AdminCommunicationsPage } from './AdminCommunicationsPage.js';
 import { MinistryServantMenu } from './MinistryServantMenu.js';
 import { GvpNavigation, GvpMore, GvpIcon } from './GvpNavigation.js';
 import { gvpViewAllowed } from '../../imports/api/gvpNavigation.js';
@@ -41,6 +42,8 @@ import { Backups } from "./Backups.js";
 import { MANAGEABLE_PAGES, getPagePermission } from "/imports/constants/pagePermissions";
 
 const ICON_PATHS = {
+  messages: ["M3 4h18v13H8l-5 4z", "M7 8h10M7 12h7"],
+  feedback: ["M3 3h18v18H3z", "M7 8l1 1 2-2M13 8h4M7 15l1 1 2-2M13 15h4"],
   backup: ["M12 3v12M7 10l5 5 5-5", "M4 16v5h16v-5"],
   manual: ["M3 4h7a3 3 0 0 1 3 3v15a4 4 0 0 0-4-3H3z", "M13 7a3 3 0 0 1 3-3h6v15h-5a4 4 0 0 0-4 3"],
   dashboard: ["M3 13h8V3H3z", "M13 21h8V11h-8z", "M13 3h8v6h-8z", "M3 15h8v6H3z"],
@@ -198,7 +201,7 @@ export const Home = ({
   }, [user.role, activeView, ['SM', 'GVP'].includes(user.role) ? JSON.stringify(user.pagePermissions || {}) : ""]);
   const adminSubscriptions = useTracker(() => {
     const isAdmin = user.role === "Admin";
-    const directory = isAdmin && ["users", "admin-tools"].includes(activeView)
+    const directory = isAdmin && ["users", "admin-tools", "admin-messages", "admin-feedback"].includes(activeView)
       ? Meteor.subscribe("hlc-admin-directory")
       : null;
     const accessLogs = isAdmin && activeView === "home"
@@ -207,7 +210,7 @@ export const Home = ({
     const support = isAdmin && activeView === "support"
       ? Meteor.subscribe("hlc-admin-support")
       : null;
-    const tools = isAdmin && activeView === "admin-tools"
+    const tools = isAdmin && ["admin-messages", "admin-feedback"].includes(activeView)
       ? Meteor.subscribe("hlc-login-messages")
       : null;
     return {
@@ -220,7 +223,8 @@ export const Home = ({
   const pageLoading = (pageResources.length > 0 && !pageSubscription.ready) ||
     (user.role === "Admin" && activeView === "home" && !adminSubscriptions.accessLogsReady) ||
     (user.role === "Admin" && activeView === "users" && !adminSubscriptions.directoryReady) ||
-    (user.role === "Admin" && activeView === "admin-tools" && (!adminSubscriptions.directoryReady || !adminSubscriptions.toolsReady)) ||
+    (user.role === "Admin" && activeView === "admin-tools" && !adminSubscriptions.directoryReady) ||
+    (user.role === "Admin" && ["admin-messages", "admin-feedback"].includes(activeView) && (!adminSubscriptions.directoryReady || !adminSubscriptions.toolsReady)) ||
     (user.role === "Admin" && activeView === "support" && !adminSubscriptions.supportReady);
   const closeSidebar = () => {
     setSidebarOpen(false);
@@ -428,6 +432,7 @@ export const Home = ({
                   <p>Strumenti Admin</p>
                 </button>
               </li>}
+              {user.role === "Admin" && [["admin-messages", "Messaggi", "messages"], ["admin-feedback", "Feedback", "feedback"]].map(([view, label, icon]) => <li className="nav-item menu-order-tools" key={view}><button className={"nav-link w-100 " + (activeView === view ? "active" : "")} type="button" onClick={() => openView(view)}><MenuIcon name={icon} /><p>{label}</p></button></li>)}
               {user.role !== "Admin" && canViewPage("calendar") && <li className="nav-item menu-order-tools">
                 <button
                   className={`nav-link w-100 ${activeView === "calendar" ? "active" : ""}`}
@@ -743,7 +748,9 @@ export const Home = ({
         ) : pageLoading ? <PageLoader /> : activeView === "home" && user.role === "Admin" ? (
           <AdminDashboard accessLogs={accessLogs} users={users} />
         ) : activeView === "admin-tools" && user.role === "Admin" ? (
-          <AdminTools users={users} loginMessages={loginMessages} loading={!adminSubscriptions.toolsReady || !adminSubscriptions.directoryReady} />
+          <AdminTools users={users} loading={!adminSubscriptions.directoryReady} />
+        ) : ["admin-messages", "admin-feedback"].includes(activeView) && user.role === "Admin" ? (
+          <AdminCommunicationsPage key={activeView} mode={activeView === "admin-feedback" ? "feedback" : "messages"} messages={loginMessages} users={users} />
         ) : activeView === "support" && canViewPage("support") ? (
           <SupportRequests requests={supportRequests} currentUser={user} loading={user.role === "Admin" && !adminSubscriptions.supportReady} />
         ) : activeView === "donations" && canViewPage("donations") && ["Presidente", "CAS", "GVP"].includes(user.role) ? (

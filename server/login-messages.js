@@ -1,4 +1,4 @@
-import { LOGIN_MESSAGE_ROLES, LOGIN_MESSAGE_TYPES, isLoginMessageRecipient, isLoginMessageActive, loginMessageSelector, loginMessageRole } from '../imports/api/loginMessages.js';
+import { LOGIN_MESSAGE_ROLES, LOGIN_MESSAGE_TYPES, isLoginMessageRecipient, isLoginMessageActive, loginMessageSelector, loginMessageRole, prepareLoginMessageFeedback } from '../imports/api/loginMessages.js';
 import { getCasOrganizationId } from '../imports/api/casOrganization.js';
 
 export function createLoginMessages({ Meteor, LoginMessagesCollection: messages, LoginMessageReadsCollection: reads }) {
@@ -30,10 +30,13 @@ export function createLoginMessages({ Meteor, LoginMessagesCollection: messages,
       if (!validDay(startDate) || !validDay(endDate) || startDate > endDate) fail('invalid-period', 'Il periodo selezionato non è valido.');
       if (!['groups', 'users'].includes(audienceMode) || !ids(roles) || roles.some(role => !LOGIN_MESSAGE_ROLES.some(([id]) => id === role)) || !ids(organizationIds) || !ids(userIds) || !['once', 'every-login'].includes(frequency) || typeof requireAcknowledgement !== 'boolean') fail('invalid-audience', 'Controlla destinatari e modalità di visualizzazione.');
       if (audienceMode === 'groups' && !roles.length || audienceMode === 'users' && !userIds.length) fail('invalid-audience', 'Seleziona almeno un destinatario.');
+      let feedback;
+      try { feedback = prepareLoginMessageFeedback(data.feedback); }
+      catch (error) { fail('invalid-feedback', error.message); }
       const users = await directory();
       const knownOrganizations = new Set(users.filter(user => user.profile?.role === 'Presidente' && !user.profile.disabled).map(user => getCasOrganizationId(user)));
       if (audienceMode === 'groups' && organizationIds.some(id => !knownOrganizations.has(id)) || audienceMode === 'users' && userIds.some(id => !users.some(user => user._id === id && !user.profile?.disabled && LOGIN_MESSAGE_ROLES.some(([role]) => role === loginMessageRole(user))))) fail('invalid-audience', 'Alcuni destinatari non sono più disponibili. Aggiorna la selezione.');
-      const message = { text: text.trim(), title: title.trim(), type, startDate, endDate, audienceMode, roles: audienceMode === 'groups' ? [...new Set(roles)] : [], organizationIds: audienceMode === 'groups' ? [...new Set(organizationIds)] : [], userIds: audienceMode === 'users' ? [...new Set(userIds)] : [], frequency, requireAcknowledgement };
+      const message = { text: text.trim(), title: title.trim(), type, startDate, endDate, audienceMode, roles: audienceMode === 'groups' ? [...new Set(roles)] : [], organizationIds: audienceMode === 'groups' ? [...new Set(organizationIds)] : [], userIds: audienceMode === 'users' ? [...new Set(userIds)] : [], frequency, requireAcknowledgement, feedback };
       if (!users.some(user => isLoginMessageRecipient(message, user, users))) fail('empty-audience', 'Nessun utente attivo corrisponde ai destinatari selezionati.');
       return messages.insertAsync({ ...message, createdAt: new Date(), createdBy: owner._id, createdByName: owner.username || 'Admin' });
     },
@@ -41,15 +44,17 @@ export function createLoginMessages({ Meteor, LoginMessagesCollection: messages,
       await admin(this); assertId(id);
       await messages.removeAsync(id); await reads.removeAsync({ messageId: id }); return true;
     },
-    async 'hlc.readLoginMessage'(id, acknowledge = false) {
+    async 'hlc.readLoginMessage'(id, acknowledge = false, feedbackOptionId = null) {
       const user = await actor(this); assertId(id);
       if (typeof acknowledge !== 'boolean') fail('invalid-message', 'Conferma non valida.');
       const message = await messages.findOneAsync(id);
       if (!message || !isLoginMessageActive(message) || !isLoginMessageRecipient(message, user, await recipientDirectory(user))) fail('not-authorized', 'Il messaggio non è più disponibile per il tuo account.');
       if (message.requireAcknowledgement && !acknowledge) fail('acknowledgement-required', 'Conferma la lettura premendo «Ho letto».');
+      if (feedbackOptionId !== null && (typeof feedbackOptionId !== 'string' || !message.feedback?.options?.some(option => option.id === feedbackOptionId))) fail('invalid-feedback', 'Seleziona una delle opzioni disponibili.');
       const now = new Date(), recordId = JSON.stringify([id, user._id]);
-      try { await reads.upsertAsync({ _id: recordId }, { $setOnInsert: { messageId: id, userId: user._id, seenAt: now } }); }
-      catch (error) { if (error.code !== 11000) throw error; }
+      const feedbackUpdate = feedbackOptionId === null ? {} : { feedbackOptionId, feedbackAt: now };
+      try { await reads.upsertAsync({ _id: recordId }, { $setOnInsert: { messageId: id, userId: user._id, seenAt: now }, ...(feedbackOptionId !== null ? { $set: feedbackUpdate } : {}) }); }
+      catch (error) { if (error.code !== 11000) throw error; if (feedbackOptionId !== null) await reads.updateAsync({ _id: recordId }, { $set: feedbackUpdate }); }
       if (acknowledge) await reads.updateAsync({ _id: recordId, acknowledgedAt: { $exists: false } }, { $set: { acknowledgedAt: now } });
       return true;
     },
@@ -60,9 +65,9 @@ export function createLoginMessages({ Meteor, LoginMessagesCollection: messages,
       // Include anche letture storiche se il ruolo o il CAS del lettore è cambiato.
       const result = users.filter(user => isLoginMessageRecipient(message, user, users) || byId.has(user._id)).map(user => {
         const read = byId.get(user._id);
-        return { userId: user._id, name: [user.profile?.firstName, user.profile?.lastName].filter(Boolean).join(' ') || user.username || 'Utente', role: loginMessageRole(user), seenAt: read?.seenAt || null, acknowledgedAt: read?.acknowledgedAt || null, currentRecipient: isLoginMessageRecipient(message, user, users) };
+        return { userId: user._id, name: [user.profile?.firstName, user.profile?.lastName].filter(Boolean).join(' ') || user.username || 'Utente', role: loginMessageRole(user), seenAt: read?.seenAt || null, acknowledgedAt: read?.acknowledgedAt || null, feedbackOptionId: read?.feedbackOptionId || null, feedbackAt: read?.feedbackAt || null, currentRecipient: isLoginMessageRecipient(message, user, users) };
       });
-      for (const record of records) if (!users.some(user => user._id === record.userId)) result.push({ userId: record.userId, name: 'Account non più disponibile', role: '', seenAt: record.seenAt, acknowledgedAt: record.acknowledgedAt || null, currentRecipient: false });
+      for (const record of records) if (!users.some(user => user._id === record.userId)) result.push({ userId: record.userId, name: 'Account non più disponibile', role: '', seenAt: record.seenAt, acknowledgedAt: record.acknowledgedAt || null, feedbackOptionId: record.feedbackOptionId || null, feedbackAt: record.feedbackAt || null, currentRecipient: false });
       return result.sort((a, b) => a.name.localeCompare(b.name, 'it-IT'));
     },
   };
@@ -80,7 +85,7 @@ export function createLoginMessages({ Meteor, LoginMessagesCollection: messages,
     const relevantIds = [user._id, ...users.map(member => member._id)];
     observer = await Meteor.users.find({ _id: { $in: relevantIds } }, { fields: { profile: 1 } }).observeChangesAsync({ changed: (id, fields) => { if (id !== user._id || fingerprint(fields.profile) !== before) this.stop(); }, removed: () => this.stop() });
     if (stopped) { await observer.stop(); return; }
-    return [messages.find(loginMessageSelector(user, users), { fields: { text: 1, title: 1, type: 1, startDate: 1, endDate: 1, frequency: 1, requireAcknowledgement: 1, createdAt: 1 }, sort: { startDate: 1, createdAt: 1 } }), reads.find({ userId: user._id }, { fields: { messageId: 1, seenAt: 1, acknowledgedAt: 1 } })];
+    return [messages.find(loginMessageSelector(user, users), { fields: { text: 1, title: 1, type: 1, startDate: 1, endDate: 1, frequency: 1, requireAcknowledgement: 1, feedback: 1, createdAt: 1 }, sort: { startDate: 1, createdAt: 1 } }), reads.find({ userId: user._id }, { fields: { messageId: 1, seenAt: 1, acknowledgedAt: 1, feedbackOptionId: 1, feedbackAt: 1 } })];
   }
   return { methods, publish };
 }

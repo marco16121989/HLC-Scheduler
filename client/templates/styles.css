@@ -1689,6 +1689,26 @@ svg.admin-nav-icon {
 .login-message-card.login-message-news { border-top-color: var(--bs-info); }
 .login-message-card.login-message-important { border-top-color: var(--bs-warning); }
 .login-message-logo { background: #f3f4f5; }
+.login-message-feedback { margin: 1.5rem 0 0; padding: 0; border: 0; min-width: 0; }
+.login-message-feedback legend { float: none; width: 100%; margin-bottom: .65rem; font-size: 1.1rem; line-height: 1.45; font-weight: 700; }
+.login-message-feedback-options { display: grid; gap: .6rem; }
+.login-message-feedback-options label { display: flex; align-items: flex-start; gap: .75rem; min-height: 48px; padding: .8rem 1rem; border: 1px solid var(--bs-border-color); border-radius: .65rem; cursor: pointer; overflow-wrap: anywhere; }
+.login-message-feedback-options input { flex-shrink: 0; }
+.login-message-feedback-options label.is-selected { border-color: var(--bs-primary); background: var(--bs-primary-bg-subtle); }
+.login-message-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .65rem; }
+.login-message-dialog-actions button { min-height: 44px; }
+.login-message-feedback-editor { padding: 1rem; margin-top: 1rem; border: 1px solid var(--bs-border-color); border-radius: .7rem; background: var(--bs-body-bg); }
+.login-message-feedback-editor-options { display: grid; gap: .65rem; }
+.login-message-feedback-editor-options > div { display: flex; gap: .5rem; }
+.login-message-feedback-editor-options input { min-width: 0; }
+.login-message-feedback-results { padding: 1rem; border: 1px solid var(--bs-border-color); border-radius: .7rem; margin-bottom: 1.25rem; }
+.login-message-feedback-results h3 { font-size: 1.15rem; font-weight: 700; }
+.login-message-feedback-results > div { margin-top: .8rem; }
+.login-message-feedback-results strong { white-space: nowrap; }
+.login-message-feedback-results progress { width: 100%; height: .55rem; margin-top: .35rem; accent-color: var(--bs-primary); border: 0; border-radius: 1rem; overflow: hidden; background: var(--bs-tertiary-bg); }
+.login-message-feedback-results progress::-webkit-progress-bar { background: var(--bs-tertiary-bg); }
+.login-message-feedback-results progress::-webkit-progress-value { background: var(--bs-primary); border-radius: 1rem; }
+.login-message-feedback-results progress::-moz-progress-bar { background: var(--bs-primary); border-radius: 1rem; }
 .login-message-backdrop { position: fixed; z-index: 12000; inset: 0; background: rgb(7 18 35 / 64%); backdrop-filter: blur(5px); }
 .login-message-shell { position: fixed; z-index: 12010; inset: 0; display: grid; place-items: center; padding: max(1rem,env(safe-area-inset-top)) 1rem max(1rem,env(safe-area-inset-bottom)); }
 .login-message-card { position: relative; display: flex; width: min(720px,100%); min-height: min(400px,calc(100dvh - 2rem)); max-height: calc(100dvh - 2rem); overflow-y: auto; align-items: stretch; justify-content: center; flex-direction: column; padding: clamp(1.5rem,5vw,3rem); border: 1px solid color-mix(in srgb,var(--bs-primary) 20%,var(--bs-border-color)); border-top: .35rem solid var(--bs-primary); border-radius: 1.1rem; background: var(--bs-body-bg); box-shadow: 0 1.5rem 5rem rgb(0 0 0 / 32%); text-align: left; }
