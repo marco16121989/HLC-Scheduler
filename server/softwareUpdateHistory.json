@@ -1,6 +1,34 @@
 {
-  "lastProcessedCommit": "fda6b574b714b6556714bb2035d46a6d4c2bc60e",
+  "lastProcessedCommit": "5ddc6f9d1bb48da8e9683238d4e2612de148ee27",
   "updates": [
+    {
+      "version": "1.0.54",
+      "releaseNumber": 54,
+      "sourceCommit": "5ddc6f9d1bb48da8e9683238d4e2612de148ee27",
+      "date": "2026-12-30",
+      "summary": "Aggiornamenti alle funzionalità del gestionale",
+      "changes": [
+        "Aggiornata la gestione dei pazienti.",
+        "Aggiornata la gestione degli eventi e delle assenze.",
+        "Aggiornata l’interfaccia del gestionale.",
+        "Aggiornata la gestione delle notifiche e delle comunicazioni.",
+        "Aggiornate le funzionalità del gestionale."
+      ]
+    },
+    {
+      "version": "1.0.53",
+      "releaseNumber": 53,
+      "sourceCommit": "112a624390070ea16ff2d0eda6a84eb387e8d7e8",
+      "date": "2026-12-30",
+      "summary": "Aggiornamenti alle funzionalità del gestionale",
+      "changes": [
+        "Aggiornata la gestione dei pazienti.",
+        "Aggiornata la gestione degli eventi e delle assenze.",
+        "Aggiornata l’interfaccia del gestionale.",
+        "Aggiornata la gestione delle notifiche e delle comunicazioni.",
+        "Aggiornate le funzionalità del gestionale."
+      ]
+    },
     {
       "version": "1.0.52",
       "releaseNumber": 52,
