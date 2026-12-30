@@ -1,6 +1,28 @@
 {
-  "lastProcessedCommit": "9d9563edd8cdd52a488a743b876c395f02813782",
+  "lastProcessedCommit": "fda6b574b714b6556714bb2035d46a6d4c2bc60e",
   "updates": [
+    {
+      "version": "1.0.52",
+      "releaseNumber": 52,
+      "sourceCommit": "fda6b574b714b6556714bb2035d46a6d4c2bc60e",
+      "date": "2026-12-30",
+      "summary": "Aggiornamenti alle funzionalità del gestionale",
+      "changes": [
+        "Aggiornata la gestione dei pazienti.",
+        "Aggiornata la gestione delle notifiche e delle comunicazioni.",
+        "Aggiornate le funzionalità del gestionale."
+      ]
+    },
+    {
+      "version": "1.0.51",
+      "releaseNumber": 51,
+      "sourceCommit": "a531309cb3db63227246cf59f1b1178a433b9752",
+      "date": "2026-12-30",
+      "summary": "correzione invio email",
+      "changes": [
+        "correzione invio email"
+      ]
+    },
     {
       "version": "1.0.50",
       "releaseNumber": 50,
