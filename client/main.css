@@ -8,10 +8,12 @@ body {
   column-gap: 1rem;
 }
 
-.patient-note-content {
+.patient-note > .patient-note-content {
+  display: block;
   grid-column: 1;
   min-width: 0;
   overflow-wrap: anywhere;
+  text-align: left;
 }
 
 .patient-note-actions {
