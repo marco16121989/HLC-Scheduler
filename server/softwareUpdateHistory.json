@@ -1,6 +1,28 @@
 {
-  "lastProcessedCommit": "83efd0bb01b10d7d91d6be9dc89833e2714e96b3",
+  "lastProcessedCommit": "3ccf9243e9d26198c26f534e8423092038cbe1cd",
   "updates": [
+    {
+      "version": "1.0.58",
+      "releaseNumber": 58,
+      "sourceCommit": "3ccf9243e9d26198c26f534e8423092038cbe1cd",
+      "date": "2026-12-30",
+      "summary": "Aggiornamenti alle funzionalità del gestionale",
+      "changes": [
+        "Aggiornata la gestione delle notifiche e delle comunicazioni.",
+        "Aggiornate le funzionalità del gestionale."
+      ]
+    },
+    {
+      "version": "1.0.57",
+      "releaseNumber": 57,
+      "sourceCommit": "dbbad9192b66d5c5b65c065464abcafeb14227bc",
+      "date": "2026-12-30",
+      "summary": "Aggiornamenti alle funzionalità del gestionale",
+      "changes": [
+        "Aggiornata la gestione delle notifiche e delle comunicazioni.",
+        "Aggiornate le funzionalità del gestionale."
+      ]
+    },
     {
       "version": "1.0.56",
       "releaseNumber": 56,
