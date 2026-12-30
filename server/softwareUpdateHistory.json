@@ -1,6 +1,26 @@
 {
-  "lastProcessedCommit": "5ddc6f9d1bb48da8e9683238d4e2612de148ee27",
+  "lastProcessedCommit": "83efd0bb01b10d7d91d6be9dc89833e2714e96b3",
   "updates": [
+    {
+      "version": "1.0.56",
+      "releaseNumber": 56,
+      "sourceCommit": "83efd0bb01b10d7d91d6be9dc89833e2714e96b3",
+      "date": "2026-12-30",
+      "summary": "Aggiornata l’interfaccia del gestionale.",
+      "changes": [
+        "Aggiornata l’interfaccia del gestionale."
+      ]
+    },
+    {
+      "version": "1.0.55",
+      "releaseNumber": 55,
+      "sourceCommit": "813d5989b58a57ae5e05a466d5e0fcc44c28319d",
+      "date": "2026-12-30",
+      "summary": "Aggiornata l’interfaccia del gestionale.",
+      "changes": [
+        "Aggiornata l’interfaccia del gestionale."
+      ]
+    },
     {
       "version": "1.0.54",
       "releaseNumber": 54,
