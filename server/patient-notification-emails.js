@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { isFollowUpPatient } from '../imports/api/patientFollowUp.js';
 import { getPagePermission } from '../imports/constants/pagePermissions.js';
+import { notificationTarget } from '../imports/api/notificationLinks.js';
 
 const problem = (code, message) => Object.assign(new Error(message), { code });
 const invalid = () => { throw problem('invalid-notification', 'Riferimenti della notifica non validi.'); };
@@ -46,7 +47,7 @@ export function createPatientNotificationEmails({ collection, getRecipient, orga
   async function enqueueSystem(notification) {
     const recipient = await getRecipient(notification.recipientId);
     if (!recipient) return;
-    await put({ source: 'server', notificationId: notification._id, cas: await organizationOf(recipient) || '', recipientId: recipient._id, type: notification.type }, ['server', notification._id, recipient._id]);
+    await put({ source: 'server', notificationId: notification._id, ...(notification.eventId ? { eventId: notification.eventId } : {}), ...(notification.patientId ? { patientId: notification.patientId } : {}), cas: await organizationOf(recipient) || '', recipientId: recipient._id, type: notification.type }, ['server', notification._id, recipient._id]);
   }
   function prepareReminders(plans, members, records) {
     if (!Array.isArray(plans) || plans.length > 100) invalid();
@@ -102,7 +103,7 @@ export function createPatientNotificationEmails({ collection, getRecipient, orga
             await collection.updateAsync(job._id, { $set: { status: 'skipped', finishedAt: now() } }); continue;
           }
           const body = job.source === 'reminder' ? `Un ricovero programmato è previsto tra ${job.daysBefore} giorni.` : messages[job.type] || 'Hai una nuova notifica.';
-          const sent = await sendEmail({ recipientId: job.recipientId, message: body + ' Accedi al gestionale per consultare i dettagli.' });
+          const sent = await sendEmail({ recipientId: job.recipientId, message: body + ' Accedi al gestionale per consultare i dettagli.', target: notificationTarget(job) });
           await collection.updateAsync(job._id, { $set: { status: sent === false ? 'skipped' : 'sent', finishedAt: now() } });
         } catch (error) {
           await collection.updateAsync(job._id, { $set: { status: attempts >= 5 ? 'failed' : 'queued', availableAt: new Date(+now() + Math.min(60, 2 ** attempts) * 60000), errorCode: String(error.code || error.error || error.name || 'email-error').slice(0, 60) } });

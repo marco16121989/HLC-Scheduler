@@ -486,6 +486,8 @@ export const Patients = ({
   absences = [],
   notifications = [],
   followUpOnly = false,
+  openTarget = null,
+  onTargetHandled,
   simplifiedGvp = false,
   onNavigate,
   openSharingOnLoad = false,
@@ -1551,6 +1553,22 @@ export const Patients = ({
       setCasNotePatient({ ...fullPatient, id: fullPatient._id || patient.id });
     });
   };
+
+  useEffect(() => {
+    if (!openTarget || modalOpen || notePatient || casNotePatient) return;
+    if (openTarget.section === 'cas-notes' && !['Presidente', 'CAS'].includes(currentUser.role)) { onTargetHandled?.('Non hai accesso alle note CAS.'); return; }
+    let active = true;
+    Meteor.call('hlc.getPatientDetails', openTarget.patientId, (failure, fullPatient) => {
+      if (!active) return;
+      if (failure || !fullPatient) { onTargetHandled?.('La scheda collegata non è più disponibile oppure non hai il permesso di consultarla.'); return; }
+      const patient = { ...fullPatient, id: fullPatient._id || openTarget.patientId };
+      if (openTarget.section === 'notes') openNotes(patient);
+      else if (openTarget.section === 'cas-notes') openCasNotes(patient);
+      else populatePatientForm(patient);
+      onTargetHandled?.();
+    });
+    return () => { active = false; };
+  }, [openTarget, modalOpen, notePatient?.id, casNotePatient?.id]);
 
   const closeCasNotes = () => {
     setCasNotePatient(null);

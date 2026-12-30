@@ -34,7 +34,7 @@ test('successful delivery is generic and is deduplicated across repeated saves a
   const f=fixture(),events=f.service.prepare(f.changes,f.users,'c');
   await Promise.all([f.service.enqueue('p',events),f.service.enqueue('p',events)]);assert.equal(f.rows.length,1);
   await Promise.all([f.service.drain(),createPatientNotificationEmails(f.deps).drain()]);assert.equal(f.sent.length,1);assert.equal(f.rows[0].status,'sent');
-  assert.deepEqual(Object.keys(f.sent[0]).sort(),['message','recipientId']);assert.match(f.sent[0].message,/nota GVP/);
+  assert.deepEqual(Object.keys(f.sent[0]).sort(),['message','recipientId','target']);assert.match(f.sent[0].message,/nota GVP/);
   await f.service.enqueue('p',events);await f.service.drain();assert.equal(f.sent.length,1);
 });
 test('SMTP failures retry without changing the saved note; current opt-out, disabled users and moved members are respected',async()=>{
@@ -89,7 +89,7 @@ test('real email preference gateway skips opt-outs, invalid addresses and disabl
   const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
   const source=fs.readFileSync(path.resolve(__dirname,'../server/main.js'),'utf8');
   const start=source.indexOf('export const canReceiveEmailNotification'),end=source.indexOf('const insertNotification',start);
-  let profile,output=[];const context=vm.createContext({Boolean,String,emailPattern:/^[^\s@]+@[^\s@]+\.[^\s@]+$/,Meteor:{users:{findOneAsync:async()=>({profile})}},sendConfiguredEmail:async mail=>output.push(mail)});
+  let profile,output=[];const context=vm.createContext({Boolean,String,notificationTarget:require('../imports/api/notificationLinks.js').notificationTarget,emailPattern:/^[^\s@]+@[^\s@]+\.[^\s@]+$/,Meteor:{users:{findOneAsync:async()=>({profile})}},sendConfiguredEmail:async mail=>output.push(mail)});
   vm.runInContext(source.slice(start,end).replace('export const','const')+'\nglobalThis.send=sendNotificationEmail;',context);
   for(const entry of [{email:'test@example.com',emailNotifications:false},{email:'invalid',emailNotifications:true},{email:'test@example.com',emailNotifications:true,disabled:true}]){profile=entry;assert.equal(await context.send({recipientId:'g',message:'Avviso generico'}),false);}
   assert.equal(output.length,0);profile={email:' GVP@Test.Example ',emailNotifications:true};

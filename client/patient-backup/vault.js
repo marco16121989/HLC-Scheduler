@@ -112,7 +112,7 @@ function purgeLocalHistory() {
 }
 export const subscribe=listener=>{listeners.add(listener);return()=>listeners.delete(listener);};
 export const getVersion=()=>version;
-export const getState=()=>({...state,status,patientMergeActive,pending:!!device?.pending,saving:savingCount>0 && Meteor.userId()===user?._id,
+export const getState=()=>({...state,status,accountId:sessionContext().valid()?user?._id:null,patientMergeActive,pending:!!device?.pending,saving:savingCount>0 && Meteor.userId()===user?._id,
   closedCandidateCount:casRole()?[...patients.values()].filter(patient=>!patient.__storedInDatabase && !patient.deleted && shouldMaskPatientIdentity(patient)).length:0});
 function emit(next={}) {state={...state,...next};version++;for(const listener of listeners)listener();}
 function exclusive(fn) {const task=queue.then(fn);queue=task.catch(()=>{});return task;}

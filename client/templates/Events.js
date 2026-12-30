@@ -68,7 +68,14 @@ const EventResponseDonut = ({ invitees }) => {
   </div>;
 };
 
-export const Events = ({ events = [], users = [], currentUser, presidentId }) => {
+export const Events = ({ events = [], users = [], currentUser, presidentId, openTarget = null, onTargetHandled }) => {
+  const [linkedEventId, setLinkedEventId] = useState(null);
+  useEffect(() => {
+    if (!openTarget) return;
+    if (events.some(event => event.id === openTarget.eventId)) { setLinkedEventId(openTarget.eventId); onTargetHandled?.(); return; }
+    const timer = setTimeout(() => onTargetHandled?.('L’evento collegato non è più disponibile oppure non è visibile al tuo account.'), 5000);
+    return () => clearTimeout(timer);
+  }, [openTarget, events]);
   const [form, setForm] = useState(emptyForm);
   const [modalOpen, setModalOpen] = useState(false);
   const [error, setError] = useState("");
@@ -98,10 +105,10 @@ export const Events = ({ events = [], users = [], currentUser, presidentId }) =>
     .filter((user) => ["Presidente", "CAS"].includes(user.role))
     .sort((first, second) => (first.username || "").localeCompare(second.username || "", "it-IT"));
   const gvpUsers = organizationUsers.filter((user) => user.role === "GVP");
-  const visibleEvents = useMemo(() => filterEventsByResponse(
+  const visibleEvents = useMemo(() => linkedEventId ? events.filter(event => event.id === linkedEventId) : filterEventsByResponse(
     filterEventsByPeriod(events, periodFilter, now, currentUser.id), responseFilter, currentUser.id,
-  ), [events, periodFilter, responseFilter, now, currentUser.id]);
-  const eventPagination = usePagination(visibleEvents, 12, `${periodFilter}:${responseFilter}`);
+  ), [events, linkedEventId, periodFilter, responseFilter, now, currentUser.id]);
+  const eventPagination = usePagination(visibleEvents, 12, `${periodFilter}:${responseFilter}:${linkedEventId || ""}`);
 
   const closeModal = () => {
     setForm(emptyForm());
@@ -165,7 +172,7 @@ export const Events = ({ events = [], users = [], currentUser, presidentId }) =>
         <div className="d-flex flex-wrap align-items-center gap-2 event-page-controls">
           <label className="visually-hidden" htmlFor="event-period-filter">Filtra eventi</label>
           <select className="form-select w-auto" id="event-period-filter" value={periodFilter} onChange={(event) => {
-            setPeriodFilter(event.target.value);
+            setLinkedEventId(null); setPeriodFilter(event.target.value);
             if (event.target.value === "mine") setResponseFilter("all");
           }}>
             <option value="upcoming">In corso e futuri</option>
@@ -173,7 +180,7 @@ export const Events = ({ events = [], users = [], currentUser, presidentId }) =>
             <option value="mine">Miei eventi</option>
           </select>
           {periodFilter !== "mine" && <><label className="visually-hidden" htmlFor="event-response-filter">Filtra per la tua risposta</label>
-          <select className="form-select w-auto" id="event-response-filter" value={responseFilter} onChange={(event) => setResponseFilter(event.target.value)}>
+          <select className="form-select w-auto" id="event-response-filter" value={responseFilter} onChange={(event) => { setLinkedEventId(null); setResponseFilter(event.target.value); }}>
             <option value="all">Tutte le risposte</option>
             <option value="accepted">Accettati</option>
             <option value="declined">Rifiutati</option>
@@ -220,6 +227,7 @@ export const Events = ({ events = [], users = [], currentUser, presidentId }) =>
           </section>
         </div>
 
+        {linkedEventId && <div className="alert alert-info d-flex flex-wrap align-items-center gap-2">Evento aperto dal collegamento<button className="btn btn-outline-primary btn-sm ms-auto" type="button" onClick={() => setLinkedEventId(null)}>Mostra tutti gli eventi</button></div>}
         {visibleEvents.length === 0 ? <section className="card"><div className="card-body text-center text-secondary py-5">{responseFilter !== "all" ? "Nessun evento con questa risposta nel periodo selezionato." : periodFilter === "mine" ? "Non hai ancora creato eventi." : periodFilter === "past" ? "Nessun evento passato." : "Nessun evento in corso o futuro."}</div></section> : <><div className="event-card-grid">{eventPagination.pageItems.map((event) => {
           const isOwner = event.createdBy === currentUser.id;
           const invitation = event.invitees?.find((item) => item.userId === currentUser.id);

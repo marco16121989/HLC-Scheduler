@@ -1,10 +1,12 @@
+import { parseNotificationTarget, canOpenNotificationTarget, patientLinkReady } from '../../imports/api/notificationLinks.js';
+import * as patientVault from '../patient-backup/vault.js';
 import { AdminCommunicationsPage } from './AdminCommunicationsPage.js';
 import { MinistryServantMenu } from './MinistryServantMenu.js';
 import { GvpNavigation, GvpMore, GvpIcon } from './GvpNavigation.js';
 import { gvpViewAllowed } from '../../imports/api/gvpNavigation.js';
 import './GvpView.css';
 import { RoleMenuIcon } from './RoleMenuIcon.js';
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Meteor } from "meteor/meteor";
 import { useTracker } from "meteor/react-meteor-data";
 import { Users } from "./Users.js";
@@ -156,6 +158,14 @@ export const Home = ({
   onToggleBoldText,
   onLogout,
 }) => {
+  const [incomingLink, setIncomingLink] = useState(() => parseNotificationTarget(globalThis.location?.hash));
+  const [linkNotice, setLinkNotice] = useState(''), [linkRetry, setLinkRetry] = useState(0);
+  const vaultVersion = useSyncExternalStore(patientVault.subscribe, patientVault.getVersion);
+  const finishIncomingLink = (message = '') => {
+    setLinkNotice(message); setIncomingLink(null);
+    if (parseNotificationTarget(globalThis.location?.hash)) globalThis.history?.replaceState(globalThis.history.state, '', globalThis.location.pathname + globalThis.location.search);
+  };
+  useEffect(() => { const changed = () => setIncomingLink(parseNotificationTarget(globalThis.location?.hash)); globalThis.addEventListener('hashchange', changed); return () => globalThis.removeEventListener('hashchange', changed); }, []);
   const [compactViewport, setCompactViewport] = useState(() => globalThis.matchMedia?.('(max-width: 1199px), (hover: none) and (pointer: coarse)').matches || false);
   const compactGvp = user.role === 'GVP' && compactViewport;
   useEffect(() => {
@@ -226,10 +236,20 @@ export const Home = ({
     (user.role === "Admin" && activeView === "admin-tools" && !adminSubscriptions.directoryReady) ||
     (user.role === "Admin" && ["admin-messages", "admin-feedback"].includes(activeView) && (!adminSubscriptions.directoryReady || !adminSubscriptions.toolsReady)) ||
     (user.role === "Admin" && activeView === "support" && !adminSubscriptions.supportReady);
+  useEffect(() => {
+    if (!incomingLink) return;
+    if (!canOpenNotificationTarget(user, incomingLink)) { setActiveView('notifications'); finishIncomingLink('Questo collegamento non è disponibile per il tuo account.'); return; }
+    if (incomingLink.view === 'patients' && !patientLinkReady(user, patientVault.getState())) return;
+    if (patientVault.getState().saving || [...document.querySelectorAll('.entity-modal-shell:not(.d-none), .login-message-shell')].some(element => element.getClientRects().length > 0)) { setLinkNotice('Completa o chiudi la finestra aperta, poi premi Apri collegamento.'); return; }
+    setLinkNotice(''); setSidebarOpen(false); setActiveView(incomingLink.view);
+    globalThis.history?.replaceState({ ...globalThis.history.state, hlcApp: true, hlcView: incomingLink.view }, '');
+    if (['home', 'notifications'].includes(incomingLink.view)) finishIncomingLink();
+  }, [incomingLink, linkRetry, vaultVersion, activeView, user.id, user.role, JSON.stringify(user.pagePermissions || {})]);
   const closeSidebar = () => {
     setSidebarOpen(false);
   };
   const openView = (view) => {
+    if (incomingLink) finishIncomingLink();
     if (view === 'gvp-more' && user.role === 'GVP') { setActiveView(view); globalThis.history?.pushState({ ...(globalThis.history.state || {}), hlcApp: true, hlcView: view }, ''); closeSidebar(); return; }
     if (user.role === "SM" && view !== "home" && !canViewPage(view)) return;
     if (!["home", "settings", "info", "updates", "notifications"].includes(view) && !canViewPage(view)) return;
@@ -743,6 +763,7 @@ export const Home = ({
       />
 
       <main className="app-main" aria-label="Contenuto principale">
+        {linkNotice && <div className="alert alert-info m-3" role="status">{linkNotice}{incomingLink && <button className="btn btn-outline-primary btn-sm ms-2" type="button" onClick={() => setLinkRetry(value => value + 1)}>Apri collegamento</button>}</div>}
         {user.role === 'GVP' && activeView === 'gvp-more' ? <GvpMore user={user} onOpen={openView} /> : user.role === 'SM' && !canViewPage(activeView) ? (
           <MinistryServantLanding hasPermissions={MANAGEABLE_PAGES.some(([page]) => canViewPage(page))} />
         ) : pageLoading ? <PageLoader /> : activeView === "home" && user.role === "Admin" ? (
@@ -783,7 +804,7 @@ export const Home = ({
             presidentId={presidentId}
           />
         ) : activeView === "events" && presidentId && canViewPage("events") ? (
-          <Events events={events} users={users} currentUser={user} presidentId={presidentId} />
+          <Events events={events} users={users} currentUser={user} presidentId={presidentId} openTarget={!pageLoading && incomingLink?.view === "events" ? incomingLink : null} onTargetHandled={finishIncomingLink} />
         ) : activeView === "users" && user.role === "Admin" ? (
           <Users
             users={users}
@@ -831,6 +852,8 @@ export const Home = ({
         ) : ["patients", "follow-up", "patient-gvp-sharing"].includes(activeView) && presidentId && canViewPage(activeView) ? (
           <Patients
             key={activeView}
+            openTarget={incomingLink?.view === "patients" && patientLinkReady(user, patientVault.getState()) ? incomingLink : null}
+            onTargetHandled={finishIncomingLink}
             simplifiedGvp={compactGvp}
             onNavigate={openView}
             openSharingOnLoad={activeView === 'patient-gvp-sharing'}

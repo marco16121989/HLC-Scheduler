@@ -1,3 +1,4 @@
+import { emailActionUrl, notificationTarget } from '../imports/api/notificationLinks.js';
 import { createPatientNotificationEmails } from './patient-notification-emails.js';
 import { createLoginMessages } from './login-messages.js';
 import { createMinistryServantPolicy } from './ministry-servants.js';
@@ -254,6 +255,7 @@ async function sendNotificationEmail(notification) {
   await sendConfiguredEmail({
     to: recipient.profile.email.trim().toLowerCase(),
     subject: "Nuova notifica da HLC Scheduler",
+    target: notification.target || notificationTarget(notification),
     text: `${notification.message}\n\nAccedi a HLC Scheduler per visualizzare i dettagli.`,
   });
   return true;
@@ -319,7 +321,8 @@ const createEmailTransport = (settings) => nodemailer.createTransport({
   socketTimeout: 20_000,
 });
 
-export const sendConfiguredEmail = async ({ to, subject, text, html }) => {
+export const sendConfiguredEmail = async ({ to, subject, text, html, target }) => {
+  const actionUrl=emailActionUrl(Meteor.absoluteUrl(),target);
   const settings = await EmailSettingsCollection.findOneAsync("smtp");
   if (!settings?.password) throw new Meteor.Error("email-not-configured", "La configurazione email non è completa.");
   return createEmailTransport(settings).sendMail({
@@ -327,8 +330,8 @@ export const sendConfiguredEmail = async ({ to, subject, text, html }) => {
     to,
     ...(settings.replyTo ? { replyTo: settings.replyTo } : {}),
     subject,
-    text,
-    html: buildEmailHtml({ subject, text, html }),
+    text: (text || "") + "\n\nApri nel gestionale: " + actionUrl,
+    html: buildEmailHtml({ subject, text, html, actionUrl }),
     attachments: [{
       filename: "hlc-scheduler-logo.jpg",
       content: Buffer.from(await Assets.getBinaryAsync("images/hlc-scheduler-logo.jpg")),
