@@ -22,10 +22,10 @@ test('links round-trip inside the installed app scope, contain no credentials or
 
 test('every configured email gets an escaped action button and text link, with centered logo',()=>{
   const html=buildEmailHtml({subject:'Prova',text:'Test',actionUrl:'https://hlc.example/#hlc=patients&patientId=p&section=notes'});
-  assert.match(html,/Apri nel gestionale/);assert.match(html,/href="https:\/\/hlc\.example\/#hlc=patients&amp;patientId=p&amp;section=notes"/);
+  assert.match(html,/Apri in HlcScheduler/);assert.match(html,/href="https:\/\/hlc\.example\/#hlc=patients&amp;patientId=p&amp;section=notes"/);
   assert.match(html,/<td align="center"[^>]*text-align:center/);assert.match(html,/margin:0 auto/);
   assert.ok(!buildEmailHtml({subject:'X',text:'Y',actionUrl:'javascript:alert(1)'}).includes('href="javascript:'));
-  assert.ok(buildEmailHtml({subject:'X',html:'<p>Corpo personalizzato</p>',actionUrl:'https://hlc.example/'}).includes('Apri nel gestionale'));
+  assert.ok(buildEmailHtml({subject:'X',html:'<p>Corpo personalizzato</p>',actionUrl:'https://hlc.example/'}).includes('Apri in HlcScheduler'));
 });
 
 test('patient deep links wait for the correct authenticated backup and preserve role restrictions',()=>{

@@ -330,7 +330,7 @@ export const sendConfiguredEmail = async ({ to, subject, text, html, target }) =
     to,
     ...(settings.replyTo ? { replyTo: settings.replyTo } : {}),
     subject,
-    text: (text || "") + "\n\nApri nel gestionale: " + actionUrl,
+    text: (text || "") + "\n\nApri in HlcScheduler: " + actionUrl,
     html: buildEmailHtml({ subject, text, html, actionUrl }),
     attachments: [{
       filename: "hlc-scheduler-logo.jpg",

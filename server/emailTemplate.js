@@ -11,7 +11,7 @@ export const buildEmailHtml = ({ subject, text, html, actionUrl }) => `<!doctype
     <tr><td style="padding:24px"><h1 style="font-size:20px;margin:0 0 20px">${escapeHtml(subject)}</h1>
       ${html ?? `<p style="font-size:15px;line-height:1.6;margin:0">${escapeHtml(text).replace(/\r\n|\r|\n/g, "<br>")}</p>`}
     </td></tr>
-    ${safeActionUrl(actionUrl) ? `<tr><td style="padding:0 24px 28px"><a href="${escapeHtml(safeActionUrl(actionUrl))}" style="display:inline-block;padding:14px 22px;background:#0d6efd;color:#ffffff;text-decoration:none;border-radius:8px;font-size:15px;font-weight:bold">Apri nel gestionale</a></td></tr>` : ''}
+    ${safeActionUrl(actionUrl) ? `<tr><td style="padding:0 24px 28px"><a href="${escapeHtml(safeActionUrl(actionUrl))}" style="display:inline-block;padding:14px 22px;background:#0d6efd;color:#ffffff;text-decoration:none;border-radius:8px;font-size:15px;font-weight:bold">Apri in HlcScheduler</a></td></tr>` : ''}
     <tr><td style="padding:16px 24px;border-top:1px solid #e4e9ef;font-size:12px;color:#667085">HLC Scheduler · Notifica automatica</td></tr>
   </table>
 </body></html>`;
