@@ -21,7 +21,7 @@ function collection(records) {return {
   },
   async updateAsync(selector,changes){for(const row of records.filter(row=>matches(row,selector))){for(const [field,value] of Object.entries(changes.$set || {})){const parts=field.split('.');let current=row;for(const part of parts.slice(0,-1))current=current[part] ||= {};current[parts.at(-1)]=value;}for(const key of Object.keys(changes.$unset || {}))delete row[key];}}
 };}
-async function setup(t) {
+async function setup(t, notificationEmails) {
   const root=await fs.mkdtemp(path.join(os.tmpdir(),'hlc-patient-test-')),stores=[];
   t.after(async()=>{for(const store of stores)await store.close();assert.ok(path.resolve(root).startsWith(path.resolve(os.tmpdir())+path.sep+'hlc-patient-test-'));await fs.rm(root,{recursive:true,force:true});});
   const accounts=collection([{_id:'pres1',profile:{role:'Presidente'}},{_id:'cas1',profile:{role:'CAS',presidentId:'pres1'}},{_id:'gvp1',profile:{role:'GVP',presidentId:'pres1'}},
@@ -40,7 +40,7 @@ async function setup(t) {
   const context=vm.createContext({Meteor,fs:fsSync,path,crypto,EJSON:{stringify:JSON.stringify},getPagePermission,DEFAULT_GVP_PATIENT_SHARED_FIELDS,prepareClosedPatient,pickGvpPatientFields,
     process:{env:{HLC_PATIENT_BACKUP_DIR:root}},console,createPatientBackupStore:(...args)=>{const s=createPatientBackupStore(...args);stores.push(s);return s;}});
   vm.runInContext(source+'\nglobalThis.registerPatientBackups=registerPatientBackups;globalThis.patientDeviceMethods=patientDeviceMethods;',context);
-  context.registerPatientBackups({PatientsCollection:patients,NotificationsCollection:notifications,getActorPresidentId:async u=>u.profile.presidentId || (u.profile.role==='Presidente'?u._id:''),isImpersonating:id=>id==='support'});
+  context.registerPatientBackups({notificationEmails,PatientsCollection:patients,NotificationsCollection:notifications,getActorPresidentId:async u=>u.profile.presidentId || (u.profile.role==='Presidente'?u._id:''),isImpersonating:id=>id==='support'});
   const call=(user,name,...args)=>methods['hlc.patientBackup'+name].apply({userId:user,connection:{id:'normal'}},args);
   const key=await keyFromCode(createCode()),box=await encrypt(key,{value:'Cifrato'},'test');
   return {methods,call,box,patients,notifications,accounts,context,store:()=>stores[0]};
@@ -260,3 +260,15 @@ test('President handover reopens the exact existing archive under the new accoun
  await f.call('cas1','Load');assert.equal(JSON.stringify(await f.store().read('pres1')),before);
  await assert.rejects(f.call('pres1','Status'),{error:'not-authorized'});
 });
+
+ test('encrypted commit queues email only after saving, recovers lost responses, and does not enqueue conflicting edits',async t=>{
+  const queued=[];let fail=false;
+  const queue={prepare:(changes)=>changes.emailNotices,enqueue:async(cas,events)=>{if(fail)throw Error('Synthetic queue unavailable');queued.push({cas,events});},drain:async()=>{}};
+  const f=await setup(t,queue);await f.call('pres1','Initialize',f.box,f.box);
+  const changes={records:[{id:'p1',expectedVersion:0,box:f.box,views:{gvp1:f.box}}],emailNotices:[{patientId:'p1',recipientId:'gvp1',type:'patient-note'}]};
+  fail=true;await assert.rejects(f.call('pres1','Commit',changes),{error:'backup-error'});
+  assert.equal((await f.store().read('pres1')).records.p1.version,1);assert.equal(queued.length,0);
+  fail=false;await f.call('pres1','Commit',changes);assert.equal(queued.length,1);
+  await f.call('pres1','Commit',{records:[{id:'p1',expectedVersion:1,box:f.box,views:{gvp1:f.box}}]});
+  await assert.rejects(f.call('pres1','Commit',changes),{error:'backup-conflict'});assert.equal(queued.length,1);
+ });

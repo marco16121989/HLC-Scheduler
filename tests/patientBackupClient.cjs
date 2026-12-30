@@ -47,6 +47,7 @@ async function setup(t,options={}) {
           passwordAccess:sharedArchive?state?.passwordAccess || null:null,
           sharedFields:options.sharedFields || DEFAULT_GVP_PATIENT_SHARED_FIELDS,members:role==='GVP'?[]:members,verifier:sharedArchive?state?.verifier || null:state?.proofs?.[active._id]};
         }
+        case 'hlc.patientBackupSyncEmailReminders':return true;
         case 'hlc.patientBackupInitialize':assert.equal(role,'Presidente');await store.initialize(cas,...args);return true;
         case 'hlc.patientBackupSetPassword': {
           assert.equal(role,'Presidente');
@@ -688,3 +689,17 @@ test('all CAS can download the archive but cannot inspect or import backup files
   await assert.rejects(client.api.importPreparedBackup('forged-ticket'),/riservato al Presidente/);
  }
 });
+
+ test('CAS note commit carries only new technical email references and preserves them after an offline failure',async t=>{
+  const f=await setup(t),a=f.client();await a.api.begin(f.members[0]);await a.api.unlock(f.code);
+  await add(a.api,{id:'email-patient',firstName:'Nome segreto',lastName:'Cognome segreto',presidentId:f.cas,status:'Ricoverato',gvpIds:['gvp1']});
+  await a.api.invoke('addPatientNote',['email-patient','Testo clinico da non inviare in chiaro']);
+  const request=f.requests.filter(item=>item.name==='hlc.patientBackupCommit' && item.args[0].emailNotices?.length).at(-1);
+  assert.deepEqual(request.args[0].emailNotices.map(({notificationId,...notice})=>notice),[{patientId:'email-patient',recipientId:'gvp1',type:'patient-note'}]);
+  assert.ok(!JSON.stringify(request.args).includes('Testo clinico'));assert.ok(!JSON.stringify(request.args).includes('Nome segreto'));
+  const count=f.requests.filter(item=>item.args[0]?.emailNotices?.length).length;await a.api.refresh();
+  assert.equal(f.requests.filter(item=>item.args[0]?.emailNotices?.length).length,count);
+  a.failCommit();await assert.rejects(a.api.invoke('addPatientNote',['email-patient','Seconda nota offline']));
+  assert.ok(a.cache.get(f.members[0]._id).pending.changes.emailNotices.length);
+  assert.ok(!JSON.stringify(a.cache.get(f.members[0]._id).pending.changes).includes('Seconda nota offline'));
+ });

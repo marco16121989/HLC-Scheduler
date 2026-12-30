@@ -43,3 +43,26 @@ export function patientNotifications(patients,user,reads={},now=new Date()) {
   }
   return notices.map(n=>({...n,readAt:reads[n._id] || null}));
 }
+
+// Al server passano soltanto riferimenti tecnici: mai nomi, messaggi o testo delle note.
+export function newPatientEmailNotices(before, after) {
+  const previous = new Set((before?._backupNotifications || []).map(notice => notice._id));
+  return (after?._backupNotifications || []).filter(notice => !previous.has(notice._id))
+    .map(notice => ({ patientId: after._id, recipientId: notice.recipientId, type: notice.type, notificationId: notice._id }));
+}
+
+export function patientEmailReminderPlan(patient, members, now = new Date()) {
+  const plan = { patientId: patient._id, version: patient.__backupVersion || 0, reminders: [] };
+  if (patient.deleted || patient.admissionType !== 'scheduled' || ['Dimesso', 'Deceduto', 'Trasferito'].includes(patient.status) || !/^\d{4}-\d{2}-\d{2}$/.test(patient.admissionDate || '')) return plan;
+  const date = new Date(patient.admissionDate + 'T08:00:00Z');
+  if (!Number.isFinite(+date) || date.toISOString().slice(0, 10) !== patient.admissionDate) return plan;
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Rome' }).format(now);
+  const assigned = new Set([...ids(patient, 'cas'), ...ids(patient, 'gvp')]);
+  const recipients = members.filter(member => !member.profile?.disabled && (assigned.has(member._id) || member.profile?.role === 'Presidente' && (member.profile.presidentId || member._id) === patient.presidentId));
+  for (const daysBefore of [7, 2]) {
+    const due = new Date(+date - daysBefore * 86400000);
+    if (due.toISOString().slice(0, 10) < today) continue;
+    for (const member of recipients) plan.reminders.push({ recipientId: member._id, daysBefore, dueAt: due.toISOString(), scheduleKey: patient.admissionDate });
+  }
+  return plan;
+}

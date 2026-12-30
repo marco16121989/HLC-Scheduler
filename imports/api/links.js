@@ -28,3 +28,4 @@ export const SoftwareAccessCollection = new Mongo.Collection("softwareAccess");
 export const PushSubscriptionsCollection = new Mongo.Collection("pushSubscriptions");
 export const PushSettingsCollection = new Mongo.Collection("pushSettings");
 export const EmailSettingsCollection = new Mongo.Collection("emailSettings");
+export const PatientNotificationEmailQueueCollection = new Mongo.Collection("patientNotificationEmailQueue");

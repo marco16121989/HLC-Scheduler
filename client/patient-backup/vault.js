@@ -1,7 +1,7 @@
 import { Meteor } from 'meteor/meteor';
 import { EJSON } from 'meteor/ejson';
 import { PatientsCollection, PatientReportDataCollection, PatientNotificationsCollection } from '../../imports/api/links.js';
-import { withPatientNotifications, patientNotifications } from '../../imports/patient-backup/notifications.js';
+import { withPatientNotifications, patientNotifications, newPatientEmailNotices, patientEmailReminderPlan } from '../../imports/patient-backup/notifications.js';
 import { DEFAULT_GVP_PATIENT_SHARED_FIELDS } from '../../imports/constants/gvpPatientSharing.js';
 import { pickGvpPatientFields } from '../../imports/api/gvpPatientVisibility.js';
 import { isFollowUpPatient, canViewPatientFollowUp } from '../../imports/api/patientFollowUp.js';
@@ -184,6 +184,16 @@ async function flush() {
   }
   device.pending=null;await persist();
 }
+let nextEmailReminderSync=0;
+async function syncEmailReminders() {
+  if(Date.now()<nextEmailReminderSync || !device || !status?.canWrite)return;
+  nextEmailReminderSync=Date.now()+60000;
+  try {
+    const plans=[...patients.values()].map(patient=>patientEmailReminderPlan(patient,status.members));
+    const changed=plans.filter(plan=>plan.version && device.emailReminderPlans?.[plan.patientId]!==JSON.stringify(plan));
+    for(let i=0;i<changed.length;i+=100){const batch=changed.slice(i,i+100);await rpc('hlc.patientBackupSyncEmailReminders',batch);device.emailReminderPlans ||= {};for(const plan of batch)device.emailReminderPlans[plan.patientId]=JSON.stringify(plan);await persist();}
+  }catch(error){console.warn('Promemoria email: sincronizzazione da riprovare.',error.error || error.code || error.name);}
+}
 async function ensureConfig() {
   if(!casRole() || !status.canWrite)return;
   const next=structuredClone(config), proofs={};let changed=false;
@@ -234,7 +244,9 @@ async function commit(changed,removed=[],acknowledge=[],{keepClosedInBackup=fals
     if(patient.__storedInDatabase)archives.push({id:patient._id,expectedVersion:patient.__backupVersion,deleted:true});
     else records.push(await prepareRecord({_id:patient._id,presidentId:scope(),deleted:true,_backupNotifications:patient._backupNotifications || []},patient.__backupVersion));
   }
-  device.pending={changes:{records,acknowledge,...(archives.length?{archives}:{})},savedAt:new Date().toISOString()};
+  const emailNotices=[...changed,...removed].flatMap(patient=>newPatientEmailNotices(patients.get(patient._id),patient));
+  const emailReminderPlans=[...changed,...removed].map(patient=>({...patientEmailReminderPlan(patient,status.members),version:(patients.get(patient._id)?.__backupVersion || device.records?.[patient._id]?.version || 0)+1}));
+  device.pending={changes:{records,acknowledge,emailReminderPlans,...(archives.length?{archives}:{}),...(emailNotices.length?{emailNotices}:{})},savedAt:new Date().toISOString()};
   await persist(); // Nessuna scrittura remota finché la copia locale non è stata conservata.
   await flush();await absorb(await loadSnapshot(device.revision));
   const savedIds=new Set([...changed,...removed].map(patient=>patient._id));
@@ -306,11 +318,11 @@ async function sync() {
   const snapshot=await loadSnapshot(device.revision);
   await absorb(snapshot);
   if(visibilityChanged && usesCasKey()){await restoreVisiblePatients();showPatients();}
-  if(casRole() && status.canWrite) {await ensureConfig();await processCommands(snapshot.commands);}
+  if(casRole() && status.canWrite) {await ensureConfig();await processCommands(snapshot.commands);await syncEmailReminders();}
   showNotifications();emit({phase:status.migrated?'ready':status.role==='Presidente'?'migration':'waiting',message:'Backup caricato e sincronizzato.'});
 }
 async function beginSession(account) {
-  const session=++generation;
+  const session=++generation;nextEmailReminderSync=0;
   user=account;key=null;device=null;status=null;config=null;patients=new Map();
   databasePatients=new Map();closedPatientsLoaded=false;gvpCommands=[];savingCount=0;patientMergeActive=false;
   PatientsCollection.remove({});PatientReportDataCollection.remove({});PatientNotificationsCollection.remove({});
@@ -564,7 +576,8 @@ export async function reloadPatientForMerge(id) {
     if(pending) {
       const changes=pending.changes,entries=[...(changes.records || []),...(changes.archives || [])];
       if(entries.length!==1 || entries[0].id!==id || entries[0].deleted || (changes.acknowledge || []).length ||
-        Object.keys(changes).some(key=>!['records','archives','acknowledge'].includes(key)))
+        Object.keys(changes).some(key=>!['records','archives','acknowledge','emailNotices','emailReminderPlans'].includes(key)) ||
+        (changes.emailNotices || []).some(notice=>notice.patientId!==id) || (changes.emailReminderPlans || []).some(plan=>plan.patientId!==id))
         throw new Error('Ci sono altre modifiche in attesa. Conserva una copia dalla sezione Backup prima di proseguire.');
       device.mergeRecoveries=[...(device.mergeRecoveries || []),{patientId:id,pending:structuredClone(pending)}];
       device.pending=null;

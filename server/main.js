@@ -1,3 +1,4 @@
+import { createPatientNotificationEmails } from './patient-notification-emails.js';
 import { createLoginMessages } from './login-messages.js';
 import { createMinistryServantPolicy } from './ministry-servants.js';
 import { createCasDoctorAssignmentMethod } from './cas-doctor-assignments.js';
@@ -32,6 +33,7 @@ import {
   DoctorsCollection,
   EventsCollection,
   EmailSettingsCollection,
+  PatientNotificationEmailQueueCollection,
   HospitalsCollection,
   HospitalityOffersCollection,
   NotificationsCollection,
@@ -241,12 +243,12 @@ const sendDevicePush = async (notification) => {
 };
 
 export const canReceiveEmailNotification = (profile) => Boolean(
-  profile?.emailNotifications && emailPattern.test(String(profile?.email || "").trim()),
+  !profile?.disabled && profile?.emailNotifications && emailPattern.test(String(profile?.email || "").trim()),
 );
 
 async function sendNotificationEmail(notification) {
   const recipient = await Meteor.users.findOneAsync(notification.recipientId, {
-    fields: { "profile.email": 1, "profile.emailNotifications": 1 },
+    fields: { "profile.email": 1, "profile.emailNotifications": 1, "profile.disabled": 1 },
   });
   if (!canReceiveEmailNotification(recipient?.profile)) return false;
   await sendConfiguredEmail({
@@ -258,13 +260,12 @@ async function sendNotificationEmail(notification) {
 }
 
 const insertNotification = async (notification) => {
-  const id = await NotificationsCollection.insertAsync(notification);
+  const id = await NotificationsCollection.insertAsync({...notification,emailDeliveryPending:true});
   sendDevicePush({ ...notification, _id: id }).catch((error) => {
     console.error("Preparazione della notifica push non riuscita.", error?.message || error);
   });
-  sendNotificationEmail({ ...notification, _id: id }).catch((error) => {
-    console.error("Invio della notifica email non riuscito.", error?.message || error);
-  });
+  try {await queueSystemNotificationEmail({...notification,_id:id});void patientNotificationEmails.drain().catch(()=>console.error('Coda email notifiche non disponibile.'));}
+  catch(error){console.error('Accodamento email da riprovare.',error.code || error.name);}
   return id;
 };
 
@@ -2721,13 +2722,25 @@ registerHlcMethods({
   }),
 });
 
-registerPatientBackups({PatientsCollection,NotificationsCollection,getActorPresidentId,
+const patientNotificationEmails=createPatientNotificationEmails({collection:PatientNotificationEmailQueueCollection,
+  getRecipient:id=>Meteor.users.findOneAsync(id,{fields:{profile:1}}),organizationOf:getActorPresidentId,sendEmail:sendNotificationEmail,
+  systemNotificationExists:async job=>Boolean(await NotificationsCollection.findOneAsync({_id:job.notificationId,recipientId:job.recipientId}))});
+async function queueSystemNotificationEmail(notification){await patientNotificationEmails.enqueueSystem(notification);await NotificationsCollection.updateAsync(notification._id,{$set:{emailDeliveryPending:false}});}
+async function drainNotificationEmails(){
+  const pending=await NotificationsCollection.find({emailDeliveryPending:true},{limit:50}).fetchAsync();
+  for(const notification of pending)await queueSystemNotificationEmail(notification);
+  await patientNotificationEmails.drain();
+}
+Meteor.startup(()=>{void drainNotificationEmails().catch(()=>console.error('Coda email notifiche non disponibile.'));Meteor.setInterval(()=>{void drainNotificationEmails().catch(()=>console.error('Coda email notifiche non disponibile.'));},60000);});
+registerPatientBackups({PatientsCollection,NotificationsCollection,getActorPresidentId,notificationEmails:patientNotificationEmails,
   getMongoDb:()=>MongoInternals.defaultRemoteCollectionDriver().mongo.db,
   guardMethods:methods=>accountPolicy.guardMethods(softwareAccess.guardMethods(ministryServants.guardMethods(methods))),
   isImpersonating:connectionId=>impersonationConnectionTokens.has(connectionId)});
 
 const ensurePerformanceIndexes = async () => {
   await Promise.all([
+    PatientNotificationEmailQueueCollection.rawCollection().createIndex({status:1,availableAt:1}),
+    NotificationsCollection.rawCollection().createIndex({emailDeliveryPending:1}),
     PatientsCollection.rawCollection().createIndex({ presidentId: 1, status: 1, lastName: 1 }),
     PatientsCollection.rawCollection().createIndex({ presidentId: 1, casId: 1, status: 1 }),
     PatientsCollection.rawCollection().createIndex({ presidentId: 1, casIds: 1, status: 1 }),

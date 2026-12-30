@@ -22,7 +22,7 @@ export function patientDeviceMethods(methods) {
   }]));
 }
 
-export function registerPatientBackups({PatientsCollection, NotificationsCollection, getActorPresidentId, isImpersonating,guardMethods=methods=>methods,getMongoDb}) {
+export function registerPatientBackups({PatientsCollection, NotificationsCollection, getActorPresidentId, isImpersonating,guardMethods=methods=>methods,getMongoDb,notificationEmails}) {
   async function casPresident(cas) {
     const original = await Meteor.users.findOneAsync(cas);
     return original?.profile?.role === 'Presidente' ? original : Meteor.users.findOneAsync({ 'profile.role': 'Presidente', 'profile.presidentId': cas });
@@ -187,9 +187,39 @@ export function registerPatientBackups({PatientsCollection, NotificationsCollect
       if(!(await storage().read(cas))?.migrated && role!=='Presidente')throw new Meteor.Error('migration-required','Attendi il completamento del primo backup da parte del Presidente.');
       if(changes.archives?.length && !(await storage().read(cas))?.migrated)throw new Meteor.Error('migration-required','Completa il primo backup prima di archiviare i casi conclusi.');
       if(Array.isArray(changes.records) && changes.records.length)await resumeClosed(cas,role,changes.records.map(record=>record.id));
-      const result=await storage().commit(cas,changes,user._id,await recipients(cas),entries=>persistClosed(cas,role,entries));
+      const previousForEmail=notificationEmails && (changes.emailNotices!==undefined || changes.emailReminderPlans!==undefined) ? await storage().read(cas) : null;
+      const emailMembers=previousForEmail ? await roster(cas) : [];
+      const emailNotices=changes.emailNotices!==undefined && notificationEmails ? notificationEmails.prepare(changes,emailMembers,user._id,previousForEmail) : [];
+      const emailHeads={...(previousForEmail?.records || {})};
+      for(const record of changes.records || [])emailHeads[record.id]={version:record.expectedVersion+1,views:record.views || {}};
+      for(const record of changes.archives || [])emailHeads[record.id]={version:record.expectedVersion+1,archived:true};
+      const emailPlans=changes.emailReminderPlans!==undefined && notificationEmails ? notificationEmails.prepareReminders(changes.emailReminderPlans,emailMembers,emailHeads) : [];
+      let result;
+      try { result=await storage().commit(cas,changes,user._id,await recipients(cas),entries=>persistClosed(cas,role,entries)); }
+      catch(error) {
+        // Riprende anche l'accodamento email se la prima risposta si perde dopo il commit.
+        if(error.code!=='backup-conflict' || (!emailNotices.length && !emailPlans.length) || changes.config || changes.proofs)throw error;
+        const current=await storage().read(cas);
+        const applied=(changes.records?.length || changes.archives?.length) &&
+          (changes.records || []).every(record=>{const saved=current?.records[record.id];return saved?.writer===user._id && saved.version===record.expectedVersion+1 && saved.box?.iv===record.box?.iv && saved.box?.data===record.box?.data;}) &&
+          (changes.archives || []).every(record=>{const saved=current?.records[record.id];return saved?.writer===user._id && saved.version===record.expectedVersion+1 && saved.archived && saved.deleted===(record.deleted===true);}) &&
+          (changes.acknowledge || []).every(id=>current.doneCommands?.includes(id));
+        if(!applied)throw error;
+        result=current.revision;
+      }
       await finishClosed(cas,changes.archives || []).catch(()=>{});
+      if(emailNotices.length)await notificationEmails.enqueue(cas,emailNotices);
+      if(emailPlans.length)await notificationEmails.schedule(cas,emailPlans);
+      if(emailNotices.length || emailPlans.length)void notificationEmails.drain().catch(()=>console.error('Coda email notifiche non disponibile.'));
       return result;
+    }),
+    'hlc.patientBackupSyncEmailReminders':wrap(async function(plans) {
+      const {cas}=await actor(this,true);
+      if(!notificationEmails)return true;
+      const state=await storage().read(cas);
+      if(!state?.migrated)throw new Meteor.Error('migration-required','Completa il primo backup prima dei promemoria.');
+      const prepared=notificationEmails.prepareReminders(plans,await roster(cas),state.records);
+      await notificationEmails.schedule(cas,prepared);void notificationEmails.drain().catch(()=>console.error('Coda email notifiche non disponibile.'));return true;
     }),
     'hlc.patientBackupResumeClosed':wrap(async function() {
       const {cas,role}=await actor(this,true);return resumeClosed(cas,role);
